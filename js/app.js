@@ -22,6 +22,35 @@ function tombolGoogle(cid) {
 function masukkan(aksi, p) { return Sesi.masuk(aksi, p).then(mulai, function (e) { gagal(e); }); }
 Aksi.masukDarurat = function (f, b) { sibuk(b, masukkan('auth.darurat', { nama: f.nama.value, sandi: f.sandi.value })); };
 Aksi.masukDemo = function (b) { sibuk(b, siapkanDemo().then(function () { return masukkan('auth.darurat', window.AkunDemo); })); };
+/* Halaman SSO (#/sso/APP-001/state): tidak membuka dasbor dan tidak menyimpan sesi baru */
+function layarSso(app, state) {
+  var token = Simpan.ambil('token') || '';
+  document.title = 'Login SSO · Master Data Sekolah';
+  $('#akar').innerHTML = '<main class="masuk"><div class="mk"><span class="logo">' + ik('sekolah') + '</span><h1>Login dengan SSO</h1><p id="snama">Memeriksa aplikasi…</p><div id="gbtn"></div><small id="gket" role="status"></small></div><footer>Master Data Sekolah • v' + VERSI + '</footer></main>';
+  var ket = function (t) { $('#gket').textContent = t; };
+  var galat = function (e) { ket(e.message); };
+  var tombol = function () {
+    ket('Masuk dengan akun Google yang terdaftar di data pegawai.');
+    API.panggil('auth.config', {}, { diam: true }).then(function (r) {
+      var cid = r.data.client_id; if (!cid) return ket('Login Google belum diaktifkan di Master Data.');
+      var gambar = function () {
+        google.accounts.id.initialize({ client_id: cid, callback: function (x) {
+          ket('Memeriksa akun…'); API.token = '';
+          API.panggil('auth.google', { credential: x.credential }).then(function (y) { API.token = y.data.token; return izin(); }).catch(galat);
+        } });
+        google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', shape: 'rectangular', width: 300, locale: 'id' });
+      };
+      if (window.google) return gambar();
+      var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = gambar; s.onerror = function () { ket('Tombol Google tidak dapat dimuat.'); }; document.head.appendChild(s);
+    }, galat);
+  };
+  var izin = function () { ket('Mengembalikan Anda ke aplikasi…'); return API.panggil('sso.izin', { app: app, state: state }).then(function (r) { location.replace(r.data.url); }); };
+  API.panggil('sso.info', { app: app }).then(function (r) {
+    $('#snama').textContent = 'Masuk ke ' + r.data.nama;
+    if (!token) return tombol();
+    API.token = token; izin().catch(function () { API.token = ''; tombol(); });       // sesi lama habis atau akses darurat: pilih akun Google
+  }, function (e) { $('#snama').textContent = ''; galat(e); });
+}
 function mulai() {
   if (!/^#\//.test(location.hash)) history.replaceState(null, '', '#/dashboard');
   Router.kini = null; kerangka(); Router.tampil();
@@ -34,5 +63,6 @@ function siapkanDemo() {
 addEventListener('hashchange', function () { if (Sesi.boot) Router.tampil(); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden && Sesi.boot) Data.segarkan(); });
 addEventListener('beforeunload', function (e) { var h = Router.kini && Hal[Router.kini.id]; if (Router.kini && /-detail$/.test(Router.kini.id) && h.sedangIsi()) e.preventDefault(); });
-if (Sesi.pulihkan()) { if (DEMO) siapkanDemo().then(mulai); else mulai(); } else layarMasuk();
+var SSO = /^#\/sso\/(APP-\d+)\/([\w.~-]{8,200})$/.exec(location.hash);
+if (SSO && !DEMO) layarSso(SSO[1], SSO[2]); else if (Sesi.pulihkan()) { if (DEMO) siapkanDemo().then(mulai); else mulai(); } else layarMasuk();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(function () { });
