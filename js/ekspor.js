@@ -7,7 +7,7 @@ var Ekspor = (function () {
     var bagian = [], pusat = [], pos = 0;
     var u = function (n, v) { var a = new Uint8Array(n); for (var i = 0; i < n; i++) a[i] = v >>> (8 * i) & 255; return a; };
     berkas.forEach(function (f) {
-      var nm = enc.encode(f[0]), d = enc.encode(f[1]), inti = [u(2, 20), u(2, 0x800), u(2, 0), u(2, 0), u(2, 0x5A21), u(4, crc(d)), u(4, d.length), u(4, d.length), u(2, nm.length), u(2, 0)];
+      var nm = enc.encode(f[0]), d = typeof f[1] === 'string' ? enc.encode(f[1]) : f[1], inti = [u(2, 20), u(2, 0x800), u(2, 0), u(2, 0), u(2, 0x5A21), u(4, crc(d)), u(4, d.length), u(4, d.length), u(2, nm.length), u(2, 0)];
       var kepala = [u(4, 0x04034b50)].concat(inti, [nm, d]);
       pusat.push([u(4, 0x02014b50), u(2, 20)].concat(inti, [u(2, 0), u(2, 0), u(2, 0), u(4, 0), u(4, pos), nm]));
       kepala.forEach(function (x) { bagian.push(x); pos += x.length; });
@@ -70,5 +70,5 @@ var Ekspor = (function () {
     return new Blob(out, { type: 'application/pdf' });
   }
   function unduh(blob, nama) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000); }
-  return { xlsx: xlsx, buku: buku, pdf: pdf, unduh: unduh };
+  return { zip: function (l) { return new Blob(zip(l), { type: 'application/zip' }); }, xlsx: xlsx, buku: buku, pdf: pdf, unduh: unduh };
 })();

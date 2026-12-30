@@ -56,8 +56,9 @@
         var g = {
           getSheet: function () { return sh; }, getRow: function () { return r; }, getColumn: function () { return c; }, getLastRow: function () { return r + nr - 1; }, getLastColumn: function () { return c + nc - 1; },
           getValues: function () { S.baca++; var o = []; for (var i = 0; i < nr; i++) { var b = d.isi[r - 1 + i] || [], x = []; for (var j = 0; j < nc; j++) x.push(b[c - 1 + j] === undefined ? '' : b[c - 1 + j]); o.push(x); } return o; },
-          setValues: function (v) { S.tulis++; if (v.length !== nr || v.some(function (x) { return x.length !== nc; })) throw new Error('Ukuran data tidak cocok dengan rentang'); v.forEach(function (x, i) { while (d.isi.length < r + i) d.isi.push([]); x.forEach(function (y, j) { if (y === undefined) throw new Error('undefined'); d.isi[r - 1 + i][c - 1 + j] = y; }); }); S.simpan(); return g; }
+          setValues: function (v) { S.tulis++; b.t = Date.now(); if (v.length !== nr || v.some(function (x) { return x.length !== nc; })) throw new Error('Ukuran data tidak cocok dengan rentang'); v.forEach(function (x, i) { while (d.isi.length < r + i) d.isi.push([]); x.forEach(function (y, j) { if (y === undefined) throw new Error('undefined'); d.isi[r - 1 + i][c - 1 + j] = y; }); }); S.simpan(); return g; }
         };
+        g.clearContent = function () { b.t = Date.now(); for (var i = 0; i < nr; i++) for (var j = 0; j < nc; j++) if (d.isi[r - 1 + i]) d.isi[r - 1 + i][c - 1 + j] = ''; while (d.isi.length > 1 && d.isi[d.isi.length - 1].every(function (x) { return x === '' || x === undefined; })) d.isi.pop(); S.simpan(); return g; };
         ['setNumberFormat', 'setFontWeight', 'setBackground', 'setFontColor'].forEach(function (k) { g[k] = function () { return g; }; });
         return g;
       }
@@ -70,8 +71,9 @@
   }
   function idAcak() { return 'demo' + uuid().replace(/-/g, ''); }
   G.SpreadsheetApp = { openById: buku, create: function () { var id = idAcak(); S.buku[id] = { tab: { Sheet1: { isi: [], maks: 1000 } } }; return buku(id); }, flush: function () { } };
-  function map(id) { return { getId: function () { return id; }, createFolder: function () { return map(idAcak()); }, createFile: function (b) { var f = idAcak(); S.berkas[f] = b; return berkas(f); } }; }
-  function berkas(f) { return { getId: function () { return f; }, moveTo: function () { }, getBlob: function () { if (!S.berkas[f]) throw new Error('hilang'); return S.berkas[f]; }, setTrashed: function () { delete S.berkas[f]; } }; }
+  var bagi = function (o, id) { o.getSharingAccess = function () { return (S.akses || {})[id] || 'PRIVATE'; }; o.getEditors = function () { return ((S.editor || {})[id] || []).map(function (e) { return { getEmail: function () { return e; } }; }); }; o.getViewers = function () { return []; }; return o; };
+  function map(id) { return bagi({ getId: function () { return id; }, createFolder: function () { return map(idAcak()); }, createFile: function (b) { var f = idAcak(); S.berkas[f] = b; return berkas(f); } }, id); }
+  function berkas(f) { return bagi({ getId: function () { return f; }, moveTo: function () { }, getBlob: function () { if (!S.berkas[f]) throw new Error('hilang'); return S.berkas[f]; }, setTrashed: function () { delete S.berkas[f]; delete S.buku[f]; }, getLastUpdated: function () { return new Date(S.buku[f].t || 0); }, makeCopy: function (n) { if (S.galatSalin) throw new Error('Drive sibuk'); var k = idAcak(); S.buku[k] = JSON.parse(JSON.stringify(S.buku[f])); S.buku[k].nama = n; S.simpan(); return berkas(k); } }, f); }
   G.DriveApp = { createFolder: function () { return map(idAcak()); }, getFolderById: map, getFileById: berkas };
   G.Session = { getEffectiveUser: function () { return { getEmail: function () { return 'admin@contoh.sch.id'; } }; } };
   var pem = function () { var o = {}; ['timeBased', 'everyMinutes', 'forSpreadsheet', 'onEdit', 'onChange', 'everyDays', 'atHour', 'create'].forEach(function (k) { o[k] = function () { return o; }; }); return o; };

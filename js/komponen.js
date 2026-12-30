@@ -32,18 +32,53 @@ function sibuk(b, p) { if (b) { b.disabled = true; b.classList.add('sibuk'); } v
 function salinTeks(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Tersalin'); }, function () { toast('Tidak bisa menyalin otomatis. Blok teksnya lalu tekan Ctrl+C.', 'galat'); }); }
 
 /* ---------- Kerangka ---------- */
-var MENU = [['dashboard', 'Dashboard'], ['siswa', 'Siswa'], ['reposisi', 'Reposisi Siswa'], ['pegawai', 'Pegawai'], ['laporan', 'Laporan'], ['log', 'Log Perubahan'], ['app', 'Aplikasi Konsumen'], ['setelan', 'Pengaturan']];
+var MENU = [['dashboard', 'Dashboard'], ['siswa', 'Siswa'], ['reposisi', 'Reposisi Siswa'], ['pegawai', 'Pegawai'], ['ajar', 'Mapel & Jadwal'], ['alumni', 'Alumni'], ['laporan', 'Laporan'], ['log', 'Log Perubahan'], ['app', 'Aplikasi Konsumen'], ['setelan', 'Pengaturan']];
 function inisial(n) { return E(String(n || '?').replace(/^(drs?|h|hj|ir)\.\s*/i, '').split(/[\s,]+/).slice(0, 2).map(function (x) { return x.charAt(0); }).join('').toUpperCase()); }
 function avatar(n, k) { var h = 0, s = String(n); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 5; return '<span class="av a' + h + ' ' + (k || '') + '" aria-hidden="true">' + inisial(n) + '</span>'; }
+function menu() { return guru() ? [['jadwalku', 'Jadwal Saya'], ['biodata', 'Biodata Saya']] : MENU; }
 function kerangka() {
-  var me = Sesi.boot.me;
-  $('#akar').innerHTML = '<a class="lompat" href="#isi">Lewati ke isi</a><div class="app"><aside id="sisi"><div class="prof">' + avatar(me.nama) + '<div><b>' + E(me.nama) + '</b><small>Status: Administrator</small></div></div><nav aria-label="Menu utama">' +
-    MENU.map(function (m) { return '<a href="#/' + m[0] + '" data-m="' + m[0] + '">' + ik(m[0]) + '<span>' + m[1] + '</span></a>'; }).join('') +
-    '</nav><div class="kaki"><button data-a="tema" role="switch" aria-checked="' + gelap() + '">' + ik('bulan') + '<span>Mode Gelap</span><i class="sk"></i></button><button data-a="keluar">' + ik('keluar') + '<span>Keluar</span></button></div></aside><div class="tirai" data-a="sisi"></div><div class="kanan"><header class="atas"><button class="ib" data-a="sisi" aria-label="Buka menu">' + ik('menu') + '</button><b id="judulAtas"></b></header>' +
+  var me = Sesi.boot.me; document.body.classList.toggle('guru', guru());
+  $('#akar').innerHTML = '<a class="lompat" href="#isi">Lewati ke isi</a><div class="app"><aside id="sisi"><div class="prof">' + avatar(me.nama) + '<div><b>' + E(me.nama) + '</b><small>' + (guru() ? 'Guru / Pegawai' : 'Status: Administrator') + '</small></div></div><nav aria-label="Menu utama">' +
+    menu().map(function (m) { return '<a href="#/' + m[0] + '" data-m="' + m[0] + '">' + ik(m[0]) + '<span>' + m[1] + '</span></a>'; }).join('') +
+    '</nav><div class="kaki"><button data-a="tema" role="switch" aria-checked="' + gelap() + '">' + ik('bulan') + '<span>Mode Gelap</span><i class="sk"></i></button><button data-a="keluar">' + ik('keluar') + '<span>Keluar</span></button></div></aside><div class="tirai" data-a="sisi"></div><div class="kanan"><header class="atas"><button class="ib" data-a="sisi" aria-label="Buka menu">' + ik('menu') + '</button><span class="lgw" id="kpL">' + Kepala.logo2(Kepala.data()) + '</span><div class="idt"><b id="kpN"></b><small id="kpI"></small><small id="judulAtas"></small></div><div class="jam" id="jam"><b></b><small class="pjg"></small><small class="pdk"></small></div></header>' +
     (DEMO ? '<div class="demo">' + ik('info') + '<span><b>Mode demo.</b> Data fiktif, tersimpan hanya di tab ini. Isi <code>js/config.js</code> untuk memakai data sekolah.</span></div>' : '') +
-    '<main id="isi" tabindex="-1"></main></div><nav class="bawah" aria-label="Menu cepat">' +
-    [0, 1, 2, 3].map(function (i) { var m = MENU[i]; return '<a href="#/' + m[0] + '" data-m="' + m[0] + '">' + ik(m[0]) + '<span>' + (m[0] === 'reposisi' ? 'Reposisi' : m[1]) + '</span></a>'; }).join('') + '<button data-a="sisi">' + ik('lain') + '<span>Lainnya</span></button></nav></div>';
+    '<main id="isi" tabindex="-1"></main></div>' + (guru() ? '</div>' : '<nav class="bawah" aria-label="Menu cepat">' +
+    [0, 1, 2, 3].map(function (i) { var m = MENU[i]; return '<a href="#/' + m[0] + '" data-m="' + m[0] + '">' + ik(m[0]) + '<span>' + (m[0] === 'reposisi' ? 'Reposisi' : m[1]) + '</span></a>'; }).join('') + '<button data-a="sisi">' + ik('lain') + '<span>Lainnya</span></button></nav></div>');
 }
+/* ---------- Header: identitas sekolah + jam WIB yang berjalan ---------- */
+var Kepala = {
+  memo: null,
+  nama: function (b) { return b && b.sekolah && b.sekolah !== 'Sekolah Saya' ? b.sekolah : ''; },
+  tersimpan: function () { if (!this.memo) try { this.memo = JSON.parse(localStorage.getItem('mds_logo')) || {}; } catch (e) { } return this.memo || {}; },      // hanya logo & nama sekolah, bukan data pribadi
+  simpan: function (o) { this.memo = Object.assign({}, this.tersimpan(), o); try { localStorage.setItem('mds_logo', JSON.stringify(this.memo)); } catch (e) { } },
+  JENIS: { yayasan: 'logo_yayasan', sekolah: 'logo' }, muat: {}, tampil: {},
+  gambarLogo: function (data, nama) { return '<img src="' + E(data) + '" alt="Logo ' + nama + '">'; },
+  /* Yayasan di kiri, sekolah di kanannya; ikon bawaan hanya bila keduanya belum ada */
+  logo2: function (o) { var h = ['yayasan', 'sekolah'].filter(function (j) { return /^data:image\/png;base64,/.test(o[j] || ''); }).map(function (j) { return '<span class="lgs isi">' + Kepala.gambarLogo(o[j], j) + '</span>'; }).join(''); return h || '<span class="lgs">' + ik('sekolah') + '</span>'; },
+  data: function () { var s = this.tersimpan(), o = {}; Object.keys(this.JENIS).forEach(function (j) { o[j] = s[j] && s[j].data || ''; }); return o; },
+  ingat: function (j, v, data) { var o = {}; o[j] = { v: v, data: data }; this.simpan(o); },
+  segar: function () {
+    var b = Sesi.boot, self = this; if (!b) return;
+    if (this.tersimpan().nama !== this.nama(b)) this.simpan({ nama: this.nama(b) });
+    if ($('#kpL')) { $('#kpN').textContent = this.nama(b) || 'Master Data Sekolah'; $('#kpI').textContent = [b.npsn && 'NPSN ' + b.npsn, b.alamat].filter(Boolean).join(' · ') || 'Data induk siswa dan pegawai'; }
+    Object.keys(this.JENIS).forEach(function (j) {
+      var v = b[self.JENIS[j]] || '', s = self.tersimpan()[j] || {};
+      if (!v) { if (s.v) self.ingat(j, '', ''); return self.pasang(j, ''); }
+      if (s.v === v) return self.pasang(j, s.data);
+      if (self.muat[j] === v) return; self.muat[j] = v;
+      API.panggil('logo.ambil', { jenis: j }, { diam: true }).then(function (r) { self.muat[j] = ''; if (r.data.data) { self.ingat(j, r.data.logo, r.data.data); self.pasang(j, r.data.data); } }, function () { self.muat[j] = ''; });
+    });
+  },
+  pasang: function (j, d) {
+    this.tampil[j] = d; if ($('#kpL')) $('#kpL').innerHTML = this.logo2(this.tampil);
+    var p = $('[data-lg=' + j + ']'); if (p) { p.innerHTML = d ? this.gambarLogo(d, j) : ik('sekolah'); p.classList.toggle('isi', !!d); $('[data-a=logoHapus][data-j=' + j + ']').hidden = !d; }
+  },
+  jam: function () {
+    var j = $('#jam'); if (j) { var w = kiniWIB(), h = HARI[new Date(w.slice(0, 10) + 'T00:00:00Z').getUTCDay()], t = +w.slice(8, 10), m = +w.slice(5, 7) - 1, y = w.slice(0, 4);
+      $('b', j).textContent = w.slice(11).replace(/:/g, '.') + ' WIB'; var p = h + ', ' + t + ' ' + BULAN[m] + ' ' + y; if (j.dataset.t !== p) { j.dataset.t = p; $('.pjg', j).textContent = p; $('.pdk', j).textContent = h.slice(0, 3) + ', ' + t + ' ' + BLN[m] + ' ' + y; } }
+    setTimeout(Kepala.jam, 1000 - Date.now() % 1000);
+  }
+};
 function gelap() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
 Aksi.tema = function () { var g = !gelap(); document.documentElement.setAttribute('data-theme', g ? 'dark' : 'light'); try { localStorage.setItem('mds_tema', g ? 'gelap' : 'terang'); } catch (e) { } $$('[data-a=tema]').forEach(function (b) { b.setAttribute('aria-checked', g); }); };
 Aksi.sisi = function () { document.body.classList.toggle('sisi-buka'); };
@@ -52,14 +87,14 @@ Aksi.keluar = function () { Sesi.hapus(); location.hash = ''; layarMasuk(); };
 /* ---------- Router: data ada di memori → digambar pada klik yang sama ---------- */
 var Router = {
   kini: null, seq: 0, tergambar: false, tertunda: false, gulir: {},
-  urai: function () { var h = location.hash.replace(/^#\/?/, '').split('/'); var id = h[0] || 'dashboard', arg = h[1] ? decodeURIComponent(h[1]) : ''; if (arg && Hal[id + '-detail']) id += '-detail'; if (!Hal[id]) id = 'dashboard'; return { id: id, arg: arg }; },
+  urai: function () { var h = location.hash.replace(/^#\/?/, '').split('/'); var id = h[0] || 'dashboard', arg = h[1] ? decodeURIComponent(h[1]) : ''; if (arg && Hal[id + '-detail']) id += '-detail'; if (guru()) { if (id === 'jadwalku') arg = ''; else { id = 'biodata'; arg = Sesi.boot.me.id; } } else if (!Hal[id] || id === 'jadwalku' || id === 'biodata' && !arg) id = 'dashboard'; return { id: id, arg: arg }; },
   tampil: function () {
     if (!Sesi.boot) return;
     var self = this, r = this.urai(), h = Hal[r.id], seq = ++this.seq, el = $('#isi'); if (!el) return;
     if (this.kini) this.gulir[this.kini.id + this.kini.arg] = scrollY;
     var pindah = !this.kini || this.kini.id !== r.id || this.kini.arg !== r.arg;
     this.kini = r; this.tergambar = false; document.body.classList.remove('sisi-buka'); tutupLapis(true);
-    var m = r.id.replace('-detail', ''); $$('[data-m]').forEach(function (a) { if (a.dataset.m === m) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    var m = r.id === 'biodata' && !guru() ? 'pegawai' : r.id === 'siswa-detail' && (orang('Siswa', r.arg) || {}).Jenis_Keluar ? 'alumni' : r.id.replace('-detail', ''); $$('[data-m]').forEach(function (a) { if (a.dataset.m === m) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.title = h.judul + ' · Master Data Sekolah'; $('#judulAtas').textContent = h.judul;
     if (Data.punya(h.data)) { this.gambar(pindah); Data.segarkan(); return; }
     var t = setTimeout(function () { if (seq === self.seq) el.innerHTML = '<div class="rangka"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r3"></i><i class="r3"></i></div>'; }, 90);
@@ -122,7 +157,7 @@ function nomor(h, n, id) {
   p.forEach(function (x) { if (x - akhir > 1) s += '<i>…</i>'; s += '<button data-a="hal" data-id="' + id + '" data-n="' + x + '"' + (x === h ? ' aria-current="page"' : '') + '>' + x + '</button>'; akhir = x; });
   return '<div class="nom"><button data-a="hal" data-id="' + id + '" data-n="' + (h - 1) + '" aria-label="Sebelumnya"' + (h < 2 ? ' disabled' : '') + '>' + ik('kiri') + '</button>' + s + '<button data-a="hal" data-id="' + id + '" data-n="' + (h + 1) + '" aria-label="Berikutnya"' + (h >= n ? ' disabled' : '') + '>' + ik('kanan') + '</button></div>';
 }
-Aksi.hal = function (b) { var wadah = b.closest('.kartu'); HST[b.dataset.id].hal = +b.dataset.n; Hal[Router.kini.id].segar(Router.kini.arg); if (wadah && wadah.getBoundingClientRect().top < 0) scrollTo(0, scrollY + wadah.getBoundingClientRect().top - 76); };
+Aksi.hal = function (b) { var wadah = b.closest('.kartu'); HST[b.dataset.id].hal = +b.dataset.n; var hl = Hal[Router.kini.id]; if (hl.segar) hl.segar(Router.kini.arg); else Router.gambar(false); if (wadah && wadah.getBoundingClientRect().top < 0) scrollTo(0, scrollY + wadah.getBoundingClientRect().top - 76); };
 
 /* ---------- Grafik SVG: <div data-g="nama"> digambar selebar wadahnya ---------- */
 var Grafik = {};

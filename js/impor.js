@@ -1,6 +1,7 @@
 /* impor.js — impor siswa lewat template Excel. Berkas dibaca di browser (.xlsx atau .csv), lalu server memeriksa dan menulis. */
 var KOLOM_IMPOR = [
   ['NISN', 14, 'Wajib. 10 digit angka. Angka 0 di depan boleh hilang, akan dilengkapi otomatis.', '0091234567'],
+  ['NIS', 14, 'Nomor induk siswa di sekolah ini. Boleh dikosongkan.', '2627001'],
   ['Nama Lengkap', 32, 'Wajib. 3–100 karakter.', 'Aisyah Putri Lestari'],
   ['Jenis Kelamin', 14, 'L atau P.', 'P'],
   ['Tempat Lahir', 18, 'Nama kota atau kabupaten.', 'Bandung'],
@@ -13,8 +14,8 @@ var KOLOM_IMPOR = [
 ];
 Aksi.templateSiswa = function () {
   var k = Data.c.kelas ? kelasAktif(Data.c.kelas.d.tahun) : [], judul = KOLOM_IMPOR.map(function (x) { return x[0]; });
-  var pilihan = [{ kolom: 2, daftar: ['L', 'P'], pesan: 'Isi dengan L atau P.' }, { kolom: 9, daftar: ['Aktif', 'Nonaktif'], pesan: 'Isi dengan Aktif atau Nonaktif.' }];
-  if (k.length) pilihan.push({ kolom: 5, rumus: "'Daftar Kelas'!$A$2:$A$" + (k.length + 1), pesan: 'Kelas ini belum terdaftar. Lanjutkan hanya bila memang kelas baru.' });
+  var pilihan = [{ kolom: judul.indexOf('Jenis Kelamin'), daftar: ['L', 'P'], pesan: 'Isi dengan L atau P.' }, { kolom: judul.indexOf('Status Aktif'), daftar: ['Aktif', 'Nonaktif'], pesan: 'Isi dengan Aktif atau Nonaktif.' }];
+  if (k.length) pilihan.push({ kolom: judul.indexOf('Kelas'), rumus: "'Daftar Kelas'!$A$2:$A$" + (k.length + 1), pesan: 'Kelas ini belum terdaftar. Lanjutkan hanya bila memang kelas baru.' });
   var lembar = [
     { nama: 'Siswa', head: judul, rows: [], lebar: KOLOM_IMPOR.map(function (x) { return x[1]; }), pilihan: pilihan },
     { nama: 'Petunjuk', head: ['Kolom', 'Cara mengisi', 'Contoh'], rows: KOLOM_IMPOR.map(function (x) { return [x[0], x[2], x[3]]; }).concat([['', '', ''], ['Catatan', 'Isi data di tab Siswa mulai baris 2. Jangan mengubah judul kolom.', ''], ['Catatan', 'Maksimal 3.000 siswa per berkas.', '']]), lebar: [18, 78, 30] }
@@ -111,6 +112,6 @@ Aksi.imporJalan = function (b) {
   var s = IS, d = $('#lapis dialog'); d.dataset.kunci = '1'; $$('button,input', d).forEach(function (x) { x.disabled = true; }); b.classList.add('sibuk'); toast('Mengimpor siswa…', 'proses');
   API.tulis('siswa.impor', { nilai: s.nilai, timpa: s.timpa }, { diam: true, batasMs: 300000 }).then(function (x) {
     IS = null; Data.setelahTulis(x, []);
-    return Data.segarkan(true).then(function () { tutupLapis(true); HST.siswa = { q: '', kelas: '', status: '', hal: 1 }; Router.tertunda = false; if (Router.kini.id === 'siswa') Router.gambar(false); toast(angka(x.data.baru) + ' siswa baru, ' + angka(x.data.ubah) + ' diperbarui'); });
+    return Data.segarkan(true).then(function () { tutupLapis(true); HST.siswa = { q: '', unit: '', kelas: '', status: '', hal: 1 }; Router.tertunda = false; if (Router.kini.id === 'siswa') Router.gambar(false); toast(angka(x.data.baru) + ' siswa baru, ' + angka(x.data.ubah) + ' diperbarui'); });
   }, function (e) { gagal(e); if (Sesi.boot) { dialogImpor(); Data.segarkan(true); } });
 };

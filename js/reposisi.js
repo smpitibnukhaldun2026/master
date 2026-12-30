@@ -1,8 +1,9 @@
 /* reposisi.js — naik kelas massal, pindah kelas, riwayat, dan daftar kelas. */
 HST.rep = { tab: 'naik' }; HST.naik = { tingkat: '', tahun: '', ubah: {}, kecuali: {}, q: '', lihat: '', hal: 1 }; HST.pindah = { q: '', kelas: '', hal: 1 };
 HST.riw = { q: '', jenis: '', tahun: '', hal: 1 }; HST.kls = { tahun: '', hal: 1 };
-var TAB_REP = [['naik', 'Naik Kelas', 'naik'], ['pindah', 'Pindah Kelas', 'reposisi'], ['riwayat', 'Riwayat Kelas', 'log'], ['kelas', 'Daftar Kelas', 'pintu']];
+var TAB_REP = [['naik', 'Naik Kelas', 'naik'], ['pindah', 'Pindah Kelas', 'reposisi'], ['lulus', 'Kelulusan', 'alumni'], ['riwayat', 'Riwayat Kelas', 'log'], ['kelas', 'Daftar Kelas', 'pintu']];
 function kelasAktif(tahun, tk) { return Data.c.kelas.d.kelas.filter(function (k) { return k.tahun === tahun && k.status === 'Aktif' && (!tk || k.tingkat === tk); }).map(function (k) { return k.nama; }).sort(urutKelas); }
+function akhirSemua() { var k = Data.c.kelas.d; return k.akhir || [k.tingkat_akhir]; }
 function tahunAda() { var o = {}; Data.c.kelas.d.kelas.forEach(function (k) { o[k.tahun] = 1; }); o[Data.c.kelas.d.tahun] = 1; return Object.keys(o).sort().reverse(); }
 
 Hal.reposisi = {
@@ -10,23 +11,24 @@ Hal.reposisi = {
   render: function () {
     var t = HST.rep.tab, k = Data.c.kelas.d, n = HST.naik;
     if (!n.tahun) n.tahun = tahunNaik(k.tahun);
-    var tk = kelasDipakai().map(tingkatDari).filter(function (x, i, a) { return x && x < k.tingkat_akhir && a.indexOf(x) === i; });
+    var tk = kelasDipakai().map(tingkatDari).filter(function (x, i, a) { return x && x < k.tingkat_akhir && akhirSemua().indexOf(x) < 0 && a.indexOf(x) === i; });
     if (tk.indexOf(+n.tingkat) < 0) n.tingkat = tk.length ? tk[tk.length - 1] : '';           // mulai dari tingkat tertinggi
     var isi = {
       naik: function () {
-        return '<div class="kartu flt fn"><div class="fd"><label>Tingkat asal</label>' + pilihKotak('naik.tingkat', tk.map(function (x) { return [String(x), 'Kelas ' + x + ' → ' + (x + 1)]; }), '', 'Tingkat asal').replace('value="' + n.tingkat + '"', 'value="' + n.tingkat + '" selected') + '</div><div class="fd"><label>Tahun ajaran tujuan</label>' + pilihKotak('naik.tahun', [tahunNaik(k.tahun), k.tahun], '', 'Tahun ajaran tujuan') + '</div><div class="fd"><label>Cari siswa</label>' + cariKotak('naik.q', 'Nama atau NISN...') + '</div></div><p class="ket">' + ik('info') + '<span>Proses dari tingkat tertinggi dulu. Kelas ' + k.tingkat_akhir + ' adalah tingkat akhir dan tidak ikut naik. Siswa yang tidak naik cukup dihilangkan centangnya.</span></p><div id="naikR"></div><div class="kartu rapat" id="tbl"></div><div class="lkt" id="naikB"></div>';
+        return '<div class="kartu flt fn"><div class="fd"><label>Tingkat asal</label>' + pilihKotak('naik.tingkat', tk.map(function (x) { return [String(x), 'Kelas ' + x + ' → ' + (x + 1)]; }), '', 'Tingkat asal').replace('value="' + n.tingkat + '"', 'value="' + n.tingkat + '" selected') + '</div><div class="fd"><label>Tahun ajaran tujuan</label>' + pilihKotak('naik.tahun', [tahunNaik(k.tahun), k.tahun], '', 'Tahun ajaran tujuan') + '</div><div class="fd"><label>Cari siswa</label>' + cariKotak('naik.q', 'Nama atau NISN...') + '</div></div><p class="ket">' + ik('info') + '<span>Urutannya: proses kelas ' + akhirSemua().join(' dan ') + ' lewat tab Kelulusan, lalu naikkan dari tingkat tertinggi. Siswa yang tidak naik cukup dihilangkan centangnya.</span></p><div id="naikR"></div><div class="kartu rapat" id="tbl"></div><div class="lkt" id="naikB"></div>';
       },
+      lulus: isiLulus,
       pindah: function () { return '<div class="kartu flt f2">' + cariKotak('pindah.q', 'Cari nama atau NISN...') + pilihKotak('pindah.kelas', kelasDipakai(), 'Semua Kelas') + '</div><div class="kartu rapat" id="tbl"></div>'; },
-      riwayat: function () { return '<div class="kartu flt f3">' + cariKotak('riw.q', 'Cari nama, ID, atau kelas...') + pilihKotak('riw.jenis', ['Pindah Kelas', 'Naik Kelas'], 'Semua Jenis') + pilihKotak('riw.tahun', tahunAda(), 'Semua Tahun Ajaran') + '</div><div class="kartu rapat" id="tbl"></div>'; },
+      riwayat: function () { return '<div class="kartu flt f3">' + cariKotak('riw.q', 'Cari nama, ID, atau kelas...') + pilihKotak('riw.jenis', ['Pindah Kelas', 'Naik Kelas', 'Lulus', 'Pindah Sekolah', 'Keluar', 'Aktif Kembali'], 'Semua Jenis') + pilihKotak('riw.tahun', tahunAda(), 'Semua Tahun Ajaran') + '</div><div class="kartu rapat" id="tbl"></div>'; },
       kelas: function () {
         if (!HST.kls.tahun) HST.kls.tahun = k.tahun;
-        return '<div class="kartu"><div class="kj"><div><h2>Tahun ajaran berjalan: ' + E(k.tahun) + '</h2><p>Pindah kelas memakai daftar kelas tahun berjalan. Naik kelas memakai daftar kelas tahun tujuan.</p></div></div><form class="tbk" data-s="kelasTambah" novalidate><div class="fd"><label for="kn">Nama kelas</label><input id="kn" name="nama" maxlength="30" placeholder="Contoh: 7E" required></div><div class="fd"><label for="kt">Tahun ajaran</label><input id="kt" name="tahun" value="' + E(HST.kls.tahun) + '" maxlength="9" required></div><button class="tb utama" type="submit">' + ik('tambah') + 'Tambah Kelas</button></form></div><div class="aksi">' + pilihKotak('kls.tahun', tahunAda(), '', 'Tahun ajaran') + '<span id="klsA"></span></div><div class="kartu rapat" id="tbl"></div>';
+        return '<div class="kartu"><div class="kj"><div><h2>Tahun ajaran berjalan: ' + E(k.tahun) + '</h2><p>Pindah kelas memakai daftar kelas tahun berjalan. Naik kelas memakai daftar kelas tahun tujuan. Unit menentukan pengelompokan di Dashboard.</p></div></div><form class="tbk" data-s="kelasTambah" novalidate><div class="fd"><label for="kn">Nama kelas</label><input id="kn" name="nama" maxlength="30" placeholder="Contoh: 7E" required></div><div class="fd"><label for="kt">Tahun ajaran</label><input id="kt" name="tahun" value="' + E(HST.kls.tahun) + '" maxlength="9" required></div><button class="tb utama" type="submit">' + ik('tambah') + 'Tambah Kelas</button></form></div><div class="aksi">' + pilihKotak('kls.tahun', tahunAda(), '', 'Tahun ajaran') + '<span id="klsA"></span></div><div class="kartu rapat" id="tbl"></div>';
       }
     }[t]();
     return kepala('Reposisi Siswa', 'Pindahkan siswa antar kelas atau naikkan satu tingkat sekaligus. Setiap perpindahan tercatat.') + '<div class="tab" role="tablist">' + TAB_REP.map(function (x) { return '<button role="tab" data-a="repTab" data-t="' + x[0] + '" aria-selected="' + (x[0] === t) + '">' + ik(x[2]) + x[1] + '</button>'; }).join('') + '</div>' + isi;
   },
   saring: function (k) { if (HST.rep.tab !== 'naik' || k === 'q') return; HST.naik.lihat = ''; if (k === 'tahun') { HST.naik.ubah = {}; HST.naik.kecuali = {}; } },
-  segar: function () { ({ naik: segarNaik, pindah: segarPindah, riwayat: segarRiwayat, kelas: segarKelas })[HST.rep.tab](); }
+  segar: function () { ({ naik: segarNaik, pindah: segarPindah, lulus: segarLulus, riwayat: segarRiwayat, kelas: segarKelas })[HST.rep.tab](); }
 };
 Aksi.repTab = function (b) { HST.rep.tab = b.dataset.t; Router.gambar(false); };
 
@@ -43,7 +45,8 @@ var ST_NAIK = { siap: ['Siap naik', 'hijau'], tinggal: ['Tidak naik', 'kuning'],
 function segarNaik() {
   var n = HST.naik, r = rencanaNaik(), h = { siap: 0, tinggal: 0, pilih: 0, sudah: 0, nonaktif: 0 }, tk = +n.tingkat, ops = kelasAktif(n.tahun, tk + 1);
   r.forEach(function (x) { h[x.st]++; });
-  $('#naikR').innerHTML = (tk && !ops.length ? '<div class="awas">' + ik('awas') + '<span>Belum ada kelas ' + (tk + 1) + ' aktif pada tahun ajaran ' + E(n.tahun) + '.</span>' + (n.tahun !== Data.c.kelas.d.tahun ? '<button class="tb" data-a="kelasSalin" data-ke="' + E(n.tahun) + '">Salin daftar kelas dari ' + E(Data.c.kelas.d.tahun) + '</button>' : '') + '</div>' : '') +
+  var sisa = akhirSemua().indexOf(tk + 1) >= 0 ? siswaSemua().filter(function (s) { return s.Status_Aktif === 'Aktif' && tingkatDari(s.Kelas) === tk + 1; }).length - (Data.c.kelas.d.sudah_naik[n.tahun] || []).filter(function (id) { var o = orang('Siswa', id); return o && !o.Jenis_Keluar && tingkatDari(o.Kelas) === tk + 1; }).length : 0;
+  $('#naikR').innerHTML = (sisa > 0 ? '<div class="awas">' + ik('awas') + '<span>Masih ada <b>' + angka(sisa) + '</b> siswa kelas ' + (tk + 1) + ' yang belum diproses kelulusannya. Proses dulu agar tidak bercampur.</span><button class="tb" data-a="repTab" data-t="lulus">Buka Kelulusan</button></div>' : '') + (tk && !ops.length ? '<div class="awas">' + ik('awas') + '<span>Belum ada kelas ' + (tk + 1) + ' aktif pada tahun ajaran ' + E(n.tahun) + '.</span>' + (n.tahun !== Data.c.kelas.d.tahun ? '<button class="tb" data-a="kelasSalin" data-ke="' + E(n.tahun) + '">Salin daftar kelas dari ' + E(Data.c.kelas.d.tahun) + '</button>' : '') + '</div>' : '') +
     '<div class="rk">' + Object.keys(h).filter(function (k) { return h[k] || k === 'siap'; }).map(function (k) { return '<button data-a="naikLihat" data-k="' + k + '" aria-pressed="' + (n.lihat === k) + '"><b>' + angka(h[k]) + '</b><span class="chip ' + ST_NAIK[k][1] + '">' + ST_NAIK[k][0] + '</span></button>'; }).join('') + '</div>';
   var l = saring(r.filter(function (x) { return !n.lihat || x.st === n.lihat; }).map(function (x) { return Object.assign({ x: x }, x.s); }), n, ['Nama_Lengkap', 'NISN', 'Kelas']);
   $('#tbl').innerHTML = tabel([['Naik', function (o) { var x = o.x, bisa = x.st !== 'sudah' && x.st !== 'nonaktif'; return '<input type="checkbox" class="ck" data-id="' + E(o.ID_Siswa) + '"' + (bisa && x.st !== 'tinggal' ? ' checked' : '') + (bisa ? '' : ' disabled') + ' aria-label="Naikkan ' + E(o.Nama_Lengkap) + '">'; }, 'ck1'], ['Nama Lengkap', function (o) { return '<b class="nm">' + E(o.Nama_Lengkap) + '</b><small>' + E(o.NISN) + '</small>'; }, 'ut'], ['Kelas Asal', function (o) { return E(o.Kelas); }], ['Kelas Tujuan', function (o) { var x = o.x; return x.st === 'sudah' || x.st === 'nonaktif' || x.st === 'tinggal' ? '<span class="sb">Tetap ' + E(o.Kelas) + '</span>' : '<select class="kc2" data-id="' + E(o.ID_Siswa) + '" aria-label="Kelas tujuan ' + E(o.Nama_Lengkap) + '"' + (x.st === 'pilih' ? ' aria-invalid="true"' : '') + '>' + (x.st === 'pilih' ? '<option value="">Pilih kelas</option>' : '') + opsi(ops, x.tujuan) + '</select>'; }], ['Status', function (o) { var s = ST_NAIK[o.x.st]; return '<span class="chip ' + s[1] + '">' + s[0] + '</span>'; }]], l, { st: n, id: 'naik', nama: 'siswa', per: 40, kosong: tk ? 'Tidak ada siswa' : 'Tidak ada tingkat yang bisa dinaikkan' });
@@ -55,6 +58,11 @@ document.addEventListener('change', function (e) {
   else if (t.matches('.kc2')) { if (t.value) HST.naik.ubah[t.dataset.id] = t.value; } else return;
   var id = t.dataset.id, kl = t.className; segarNaik(); var b = $$('#tbl .' + kl).filter(function (x) { return x.dataset.id === id; })[0]; if (b) b.focus();
 });
+function tambalNaik(x, tahun) {
+  var o = x.data, sd = Data.c.kelas.d.sudah_naik; sd[tahun] = sd[tahun] || [];
+  o.berhasil.forEach(function (b) { Data.ubahOrang('siswa', { ID_Siswa: b[0], Kelas: b[1], Updated_At: o.waktu }); sd[tahun].push(b[0]); });
+  Data.tambahBaris('log', o.log); Data.tambahBaris('riwayat', o.riwayat); Data.setelahTulis(x, ['siswa', 'log', 'riwayat']);
+}
 Aksi.naikTerapkan = function () {
   var n = HST.naik, r = rencanaNaik(), siap = r.filter(function (x) { return x.st === 'siap'; }), tinggal = r.filter(function (x) { return x.st === 'tinggal'; }).length, tk = +n.tingkat, tahun = n.tahun;
   konfirmasi({ judul: 'Naikkan ' + angka(siap.length) + ' siswa?', isi: 'Kelas ' + tk + ' ke kelas ' + (tk + 1) + ' untuk tahun ajaran <b>' + E(tahun) + '</b>.' + (tinggal ? ' <b>' + angka(tinggal) + '</b> siswa tetap di kelas ' + tk + '.' : '') + ' Riwayat kelas akan tercatat untuk setiap siswa.', ya: 'Ya, naikkan' }).then(function (ok) {
@@ -65,9 +73,7 @@ Aksi.naikTerapkan = function () {
       if (i >= siap.length) return Promise.resolve();
       var p = siap.slice(i, i + 500); i += p.length;
       return API.tulis('kelas.naik', { tingkat: tk, tahun: tahun, daftar: p.map(function (x) { return [x.s.ID_Siswa, x.tujuan]; }) }, { diam: true }).then(function (x) {
-        var o = x.data, sd = Data.c.kelas.d.sudah_naik; sd[tahun] = sd[tahun] || [];
-        o.berhasil.forEach(function (b) { Data.ubahOrang('siswa', { ID_Siswa: b[0], Kelas: b[1], Updated_At: o.waktu }); sd[tahun].push(b[0]); });
-        Data.tambahBaris('log', o.log); Data.tambahBaris('riwayat', o.riwayat); Data.setelahTulis(x, ['siswa', 'log', 'riwayat']);
+        var o = x.data; tambalNaik(x, tahun);
         H.ok += o.berhasil.length; H.lewati += o.lewati.length; H.gagal = H.gagal.concat(o.gagal);
         $('progress', d).value = i; $('#prgT', d).textContent = angka(i) + ' dari ' + angka(siap.length) + ' siswa'; return langkah();
       });
@@ -115,8 +121,23 @@ function segarKelas() {
   var k = Data.c.kelas.d, th = HST.kls.tahun, jml = {}, ini = th === k.tahun;
   siswaSemua().forEach(function (s) { if (s.Status_Aktif === 'Aktif') jml[s.Kelas] = (jml[s.Kelas] || 0) + 1; });
   $('#klsA').innerHTML = ini ? '<button class="tb" data-a="kelasSalin" data-ke="' + tahunNaik(k.tahun) + '">' + ik('salin') + 'Salin ke ' + tahunNaik(k.tahun) + '</button>' : '<button class="tb" data-a="tahunJalan" data-th="' + E(th) + '">' + ik('cek') + 'Jadikan tahun berjalan</button>';
-  $('#tbl').innerHTML = tabel([['Kelas', function (x) { return '<b class="nm">' + E(x.nama) + '</b>'; }, 'ut'], ['Tingkat', function (x) { return x.tingkat; }], ['Tahun Ajaran', function (x) { return E(x.tahun); }], ['Siswa Aktif', function (x) { return ini ? angka(jml[x.nama]) : '–'; }], ['Status', function (x) { return chip(x.status); }], ['Aksi', function (x) { var a = x.status === 'Aktif'; return '<div class="ak"><button class="tb kc' + (a ? ' tepi' : '') + '" data-a="kelasStatus" data-id="' + E(x.id) + '" data-v="' + (a ? '' : '1') + '">' + (a ? 'Nonaktifkan' : 'Aktifkan') + '</button></div>'; }, 'kn']], k.kelas.filter(function (x) { return x.tahun === th; }).sort(function (a, b) { return urutKelas(a.nama, b.nama); }), { st: HST.kls, id: 'kls', nama: 'kelas', per: 60, kosong: 'Belum ada kelas di ' + th, bantu: 'Tambahkan lewat formulir di atas.' });
+  $('#tbl').innerHTML = tabel([['Kelas', function (x) { return '<b class="nm">' + E(x.nama) + '</b>'; }, 'ut'], ['Tingkat', function (x) { return x.tingkat; }], ['Unit', pilihUnit], ['Tahun Ajaran', function (x) { return E(x.tahun); }], ['Siswa Aktif', function (x) { return ini ? angka(jml[x.nama]) : '–'; }], ['Status', function (x) { return chip(x.status); }], ['Aksi', function (x) { var a = x.status === 'Aktif'; return '<div class="ak"><button class="tb kc' + (a ? ' tepi' : '') + '" data-a="kelasStatus" data-id="' + E(x.id) + '" data-v="' + (a ? '' : '1') + '">' + (a ? 'Nonaktifkan' : 'Aktifkan') + '</button></div>'; }, 'kn']], k.kelas.filter(function (x) { return x.tahun === th; }).sort(function (a, b) { return urutKelas(a.nama, b.nama); }), { st: HST.kls, id: 'kls', nama: 'kelas', per: 60, kosong: 'Belum ada kelas di ' + th, bantu: 'Tambahkan lewat formulir di atas.' });
 }
+/* Unit tiap kelas: dasar filter dan perbandingan unit di dashboard */
+function pilihUnit(x) {
+  var o = {}; unitDipakai().concat(unitResmi(), Data.c.kelas.d.kelas.map(function (k) { return k.unit; })).forEach(function (u) { if (u) o[u] = 1; });
+  return '<select class="ku" data-id="' + E(x.id) + '" aria-label="Unit kelas ' + E(x.nama) + '">' + opsi([['', 'Otomatis: ' + (x.oto || '–')]].concat(Object.keys(o).sort(), [['+', '+ Unit baru…']]), x.unit || '') + '</select>';
+}
+function simpanUnit(id, unit) {
+  var k = Data.c.kelas.d.kelas.filter(function (x) { return x.id === id; })[0], lama = k.unit; k.unit = unit; segarKelas(); toast('Menyimpan…', 'proses');
+  API.tulis('kelas.unit', { id: id, unit: unit }, { diam: true }).then(function (x) { terapkanKelas(x); if (Router.kini.id === 'reposisi' && HST.rep.tab === 'kelas') segarKelas(); toast('Unit kelas ' + k.nama + ' tersimpan'); }, function (e) { if (!Sesi.boot) return; k.unit = lama; if (Router.kini.id === 'reposisi' && HST.rep.tab === 'kelas') segarKelas(); gagal(e); });
+}
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t.matches('.ku')) return; var id = t.dataset.id;
+  if (t.value !== '+') return simpanUnit(id, t.value);
+  segarKelas(); buka(kepalaDialog('Unit baru') + '<form data-s="unitBaru" data-id="' + E(id) + '"><div class="di"><div class="fd"><label for="ub">Nama unit</label><input id="ub" name="unit" maxlength="100" placeholder="Contoh: SMAIT" required></div></div><footer class="df"><button type="button" class="tb" data-a="tutup">Batal</button><button class="tb utama" type="submit">Simpan</button></footer></form>', 'kecil'); $('#ub').focus();
+});
+Aksi.unitBaru = function (f) { var u = f.unit.value.trim(); if (!u) return; tutupLapis(true); simpanUnit(f.dataset.id, u); };
 function terapkanKelas(x) { Data.isi('kelas', x.data, x.versi ? x.versi.b.kelas : ''); Data.setelahTulis(x, ['kelas']); }
 Aksi.kelasTambah = function (f, b) { sibuk(b, API.tulis('kelas.tambah', { nama: f.nama.value, tahun: f.tahun.value.trim() }).then(function (x) { terapkanKelas(x); HST.kls.tahun = f.tahun.value.trim(); toast('Kelas ' + f.nama.value.trim() + ' ditambahkan'); Router.gambar(false); $('#kn').focus(); }).catch(gagal)); };
 Aksi.kelasStatus = function (b) { sibuk(b, API.tulis('kelas.status', { id: b.dataset.id, aktif: !!b.dataset.v }).then(function (x) { terapkanKelas(x); segarKelas(); toast('Status kelas diperbarui'); }).catch(gagal)); };
