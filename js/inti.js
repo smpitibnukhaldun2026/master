@@ -1,6 +1,6 @@
 /* inti.js — klien API, penyimpanan data di browser, dan sesi.
    Prinsip: data lengkap diunduh sekali, lalu semua klik menu, cari, filter, dan buka detail bekerja dari memori. */
-var VERSI = '1.2.2', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
+var VERSI = '1.2.3', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function E(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

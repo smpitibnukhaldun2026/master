@@ -1,5 +1,5 @@
 /* sw.js — hanya menyimpan berkas tampilan. Data dari backend tidak pernah disimpan di sini. */
-var V = 'mds-1.2.2', ASET = ['./', 'index.html', 'css/style.css?v=1.2.2', 'js/tema.js?v=1.2.2', 'js/ikon.js?v=1.2.2', 'js/inti.js?v=1.2.2', 'js/ekspor.js?v=1.2.2', 'js/komponen.js?v=1.2.2', 'js/halaman.js?v=1.2.2', 'js/reposisi.js?v=1.2.2', 'js/kelola.js?v=1.2.2', 'js/impor.js?v=1.2.2', 'js/cara.js?v=1.2.2', 'js/app.js?v=1.2.2', 'manifest.json', 'ikon/ikon.svg'];
+var V = 'mds-1.2.3', ASET = ['./', 'index.html', 'css/style.css?v=1.2.3', 'js/tema.js?v=1.2.3', 'js/ikon.js?v=1.2.3', 'js/inti.js?v=1.2.3', 'js/ekspor.js?v=1.2.3', 'js/komponen.js?v=1.2.3', 'js/halaman.js?v=1.2.3', 'js/reposisi.js?v=1.2.3', 'js/kelola.js?v=1.2.3', 'js/impor.js?v=1.2.3', 'js/cara.js?v=1.2.3', 'js/app.js?v=1.2.3', 'manifest.json', 'ikon/ikon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (x) { return x !== V && x.indexOf('mds-') === 0; }).map(function (x) { return caches.delete(x); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {
