@@ -1067,7 +1067,7 @@ function lengkapiKelas_() {
 
 /* Konfigurasi.gs — struktur tabel, kolom yang boleh diubah, dan daftar aksi API.
    Tidak ada rahasia di berkas ini. Semua rahasia ada di Script Properties. */
-var APP_VERSION = '1.11.1';
+var APP_VERSION = '1.12.0';
 var APP_NAMA = 'Master Data Sekolah';
 
 /* Naikkan bila menambah tabel/kolom: database yang sudah ada dilengkapi otomatis, isinya tidak disentuh */
@@ -1724,21 +1724,21 @@ function aksiSinkron_() {
 
 /* ---------- Cadangan ----------
    Salinan spreadsheet di folder Drive "Cadangan", dibuat otomatis tiap hari lewat pukul 01.00 bila ada perubahan. Foto dan berkas pegawai tidak ikut disalin. */
-var CADANGAN_MAKS = { Harian: 30, Manual: 10 };
+var CADANGAN_MAKS = 5;                             // jumlah seluruhnya: harian, manual, dan sebelum pemulihan
 function daftarCadangan_() { return JSON.parse(prop_('CADANGAN') || '[]'); }
 function folderCadangan_() {
   var id = prop_('FOLDER_CADANGAN'); if (id) try { return DriveApp.getFolderById(id); } catch (e) { }
   var f = DriveApp.getFolderById(prop_('DRIVE_ROOT_FOLDER_ID')).createFolder('Cadangan'); setProp_('FOLDER_CADANGAN', f.getId()); return f;
 }
-/* jenis: Harian | Manual | Sebelum pemulihan. Yang terlama dibuang ke Sampah Drive bila melebihi batas. */
+/* jenis: Harian | Manual | Sebelum pemulihan. Bila melebihi batas, yang terlama dibuang ke Sampah Drive. lindungi: cadangan yang sedang dipulihkan, tidak ikut dibuang. */
 function buatCadangan_(jenis, lindungi) {
-  var w = sekarang_(), f = DriveApp.getFileById(prop_('SPREADSHEET_ID')).makeCopy('Cadangan ' + w.slice(0, 16).replace(':', '.') + ' (' + jenis + ')', folderCadangan_()), buang = [], n = { Harian: 0, Manual: 0 }, l = LockService.getScriptLock();
+  var w = sekarang_(), f = DriveApp.getFileById(prop_('SPREADSHEET_ID')).makeCopy('Cadangan ' + w.slice(0, 16).replace(':', '.') + ' (' + jenis + ')', folderCadangan_()), buang = [], l = LockService.getScriptLock();
   if (!l.tryLock(20000)) { f.setTrashed(true); throw galat_('SERVER_BUSY', 'Server sedang sibuk. Mencoba ulang otomatis.'); }
   try {
     _PROP = null;
-    setProp_('CADANGAN', JSON.stringify([{ id: f.getId(), w: w, j: jenis }].concat(daftarCadangan_()).filter(function (x) {
-      var k = x.j === 'Harian' ? 'Harian' : 'Manual', ok = ++n[k] <= CADANGAN_MAKS[k] || x.id === lindungi; if (!ok) buang.push(x.id); return ok;
-    })));
+    var d = [{ id: f.getId(), w: w, j: jenis }].concat(daftarCadangan_());                 // terbaru di depan
+    for (var i = d.length - 1; i > 0 && d.length > CADANGAN_MAKS; i--) if (d[i].id !== lindungi) buang.push(d.splice(i, 1)[0].id);
+    setProp_('CADANGAN', JSON.stringify(d));
   } finally { l.releaseLock(); }
   buang.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { } });
   naikkanVersi_(['Cadangan']);
@@ -1755,7 +1755,7 @@ function cadanganOtomatis_() {
   } catch (e) { setProp_('CADANGAN_GALAT', w); console.error('Cadangan otomatis gagal: ' + e.message); }
   naikkanVersi_(['Cadangan']);
 }
-function aksiCadanganList_() { return { daftar: daftarCadangan_(), hari: prop_('CADANGAN_HARI'), galat: prop_('CADANGAN_GALAT') }; }
+function aksiCadanganList_() { return { daftar: daftarCadangan_(), hari: prop_('CADANGAN_HARI'), galat: prop_('CADANGAN_GALAT'), maks: CADANGAN_MAKS }; }
 function aksiCadanganBuat_() { buatCadangan_('Manual'); return aksiCadanganList_(); }
 
 /* Mengembalikan isi cadangan ke spreadsheet yang sama. Daftar admin, aplikasi konsumen, dan log tidak ikut mundur,
