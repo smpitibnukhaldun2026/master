@@ -31,7 +31,16 @@ function tabelUnit() {
 }
 Aksi.dashUnit = function (b) { HST.dash.unit = HST.dash.unit === b.dataset.u ? '' : b.dataset.u; $('#dsU').value = HST.dash.unit; Hal.dashboard.segar(); gambarGrafik(); };
 Aksi.dashKelas = function (b) { if (!b.dataset.k) return; Object.assign(HST.siswa, { q: '', unit: '', kelas: b.dataset.k, status: 'Aktif', hal: 1 }); location.hash = '#/siswa'; };
+/* Angka dashboard naik dari nol, hanya saat halaman dibuka (bukan saat data disegarkan di latar atau unit diganti) */
+function angkaNaik(akar) {
+  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var L = $$('.kpi b:not(.tk), .mini b, .dn dd, .dnA, .klp strong', akar).map(function (e) { return { e: e, t: e.textContent, n: +e.textContent.replace(/\./g, '') }; }).filter(function (x) { return x.n > 0; }), t0 = performance.now(), LAMA = 900, usai = false;
+  var isi = function (p) { L.forEach(function (x) { x.e.textContent = p < 1 ? angka(Math.round(x.n * p)) : x.t; }); };
+  var maju = function (t) { if (usai) return; var p = Math.min(1, Math.max(0, (t - t0) / LAMA)); isi(1 - Math.pow(1 - p, 3)); if (p < 1) requestAnimationFrame(maju); else usai = true; };
+  isi(0); requestAnimationFrame(maju); setTimeout(function () { if (!usai) { usai = true; isi(1); } }, LAMA + 400);      // angka akhir pasti tampil walau tab tertahan
+}
 Hal.dashboard = {
+  pasang: function () { angkaNaik($('#dsb')); },
   judul: 'Dashboard', data: ['dash'],
   render: function () {
     return '<div class="kepala dsk"><h1>Dashboard</h1><div class="dsf"><label for="dsU">Unit Kerja</label><select id="dsU" data-f="dash.unit"></select></div><button class="tb utama" data-a="sinkron">' + ik('sinkron') + 'Sinkronisasi Sekarang</button></div>' +
