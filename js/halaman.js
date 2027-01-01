@@ -137,12 +137,7 @@ var Foto = {
     API.panggil('foto.ambil', { tabel: t, id: id }, { diam: true }).then(function (x) { if (/^data:image\/(jpeg|png);base64,/.test(x.data.data)) { self.c[u] = x.data.data; isi(x.data.data); } }).catch(function () { });
   }
 };
-Aksi.lihat = function (b) {
-  var t = b.dataset.t, r = orang(t, b.dataset.id), s = t === 'Siswa'; if (!r) return;
-  var B = function (l, v, k) { return '<div><dt>' + (k ? ik('gembok') : '') + l + '</dt><dd>' + (E(v) || '–') + '</dd></div>'; }, id = s ? r.ID_Siswa : r.ID_Pegawai;
-  var d = buka(kepalaDialog('Detail ' + (r.Jenis_Keluar ? 'Alumni' : t)) + '<div class="di"><div class="pf">' + avatar(r.Nama_Lengkap, 'gd') + '<b>' + E(r.Nama_Lengkap) + '</b><small>' + E(id) + '</small>' + (r.Jenis_Keluar ? '<span class="chip ungu">' + E(r.Jenis_Keluar) + '</span>' : chip(s ? r.Status_Aktif : r.Status_Kerja)) + '</div><dl class="dl">' + (s ? (r.Jenis_Keluar ? B('Angkatan', r.Angkatan) + B('Keluar sebagai', r.Jenis_Keluar + ', ' + tgl(r.Tanggal_Keluar)) + B('Keterangan', r.Keterangan_Keluar) : '') + B('NIS', r.NIS) + B('NISN', r.NISN, 1) + B(r.Jenis_Keluar ? 'Kelas terakhir' : 'Kelas', r.Kelas, 1) + B('Jenis Kelamin', { L: 'Laki-laki', P: 'Perempuan' }[r.Jenis_Kelamin]) + B('Tempat, tanggal lahir', [r.Tempat_Lahir, tgl(r.Tanggal_Lahir)].filter(Boolean).join(', ')) + B('No. HP Wali', r.No_HP_Wali) + B('Email', r.Email) + B('Alamat', r.Alamat) : B('NIP', r.NIP, 1) + B('Jabatan', r.Jabatan, 1) + (jabPegawai(r).length ? B('Total JP', jpTeks(jpTotal(jabPegawai(r))) + ' JP', 1) : '') + B('Unit Kerja', r.Unit_Kerja, 1) + B('No. HP', r.No_HP) + B('Email', r.Email)) + B('Terakhir diperbarui', tglJam(r.Updated_At)) + '</dl></div><footer class="df">' + (s && r.Status_Aktif === 'Aktif' ? '<button class="tb" data-a="pindah" data-id="' + E(id) + '">' + ik('reposisi') + 'Reposisi</button>' : '') + (s && !r.Jenis_Keluar ? '<button class="tb" data-a="keluarkan" data-id="' + E(id) + '">' + ik('alumni') + 'Jadikan Alumni</button>' : '') + (s && r.Jenis_Keluar ? '<button class="tb" data-a="kembalikan" data-id="' + E(id) + '">' + ik('sinkron') + 'Aktifkan lagi</button>' : '') + (s ? '' : '<a class="tb" href="#/biodata/' + E(id) + '">' + ik('biodata') + 'Biodata & Berkas</a>') + '<a class="tb utama" href="#/' + t.toLowerCase() + '/' + E(id) + '">' + ik('pensil') + 'Edit Identitas</a></footer>', 'panel');
-  Foto.pasang(t, id, $('.av', d));
-};
+/* Aksi.lihat (profil lengkap) ada di profil.js */
 
 /* ---------- Detail & edit identitas ---------- */
 var Draf = {};
