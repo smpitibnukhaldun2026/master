@@ -1,5 +1,5 @@
 /* ajar.js — mata pelajaran, tugas mengajar, jadwal, wali kelas, impornya, dan halaman Jadwal Saya untuk guru. */
-HST.ajar = { tab: 'guru', q: '', unit: '', isi: '', hal: 1, lihat: 'kelas', kelas: '', guru: '' };
+HST.ajar = { tab: 'guru', q: '', unit: '', uk: '', isi: '', hal: 1, lihat: 'kelas', kelas: '', guru: '' };
 var TAB_AJAR = [['guru', 'Tugas Guru', 'pegawai'], ['jadwal', 'Jadwal', 'ajar'], ['wali', 'Wali Kelas', 'pintu'], ['mapel', 'Mata Pelajaran', 'laporan']], HARI_AJAR = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 function ajar() { return Data.c.ajar.d; }
 function mapelNama(id) { var m = ajar().mapel.filter(function (x) { return x.id === id; })[0]; return m ? m.nama : ''; }
@@ -15,23 +15,26 @@ function bentrok() {
 function terapkanAjar(x) { Data.isi('ajar', x.data, x.versi ? x.versi.b.ajar : ''); Data.setelahTulis(x, ['ajar']); }
 function simpanAjar(aksi, p, b, pesan) { return sibuk(b, API.tulis(aksi, p).then(function (x) { terapkanAjar(x); tutupLapis(true); if (Router.kini.id === 'ajar') Router.gambar(false); toast(pesan); }).catch(gagal)); }
 
+/* Unit yang punya kelas aktif di tahun ini */
+function unitKelasAjar(th) { var u = petaUnit(), o = {}; kelasAktif(th).forEach(function (k) { o[u(k)] = 1; }); return Object.keys(o).sort(); }
 Hal.ajar = {
-  judul: 'Mapel & Jadwal', data: ['ajar', 'pegawai', 'kelas'],
+  judul: 'Mapel & Jadwal', data: ['ajar', 'pegawai', 'kelas', 'unit'],
   render: function () {
-    var s = HST.ajar, d = ajar(), un = unitDipakai(), kosong = !d.tugas.length && !d.jadwal.length, isi = {
+    var s = HST.ajar, d = ajar(), un = unitDipakai(), uks = unitKelasAjar(d.tahun), puk, kosong = !d.tugas.length && !d.jadwal.length, isi = {
       guru: function () { return '<div class="kartu flt f3">' + cariKotak('ajar.q', 'Cari guru, mapel, atau kelas...') + pilihKotak('ajar.unit', un, 'Semua Unit') + pilihKotak('ajar.isi', [['belum', 'Belum ada tugas'], ['semua', 'Tampilkan semua pegawai']], 'Guru saja') + '</div><div class="kartu rapat" id="tbl"></div>'; },
       jadwal: function () {
-        var kl = kelasAktif(d.tahun), gr = guruAktif().filter(function (g) { return d.tugas.some(function (t) { return t[1] === g.ID_Pegawai; }); }); if (kl.indexOf(s.kelas) < 0) s.kelas = kl.filter(function (k) { return d.jadwal.some(function (j) { return j[4] === k; }); })[0] || kl[0] || ''; if (!gr.some(function (g) { return g.ID_Pegawai === s.guru; })) s.guru = gr[0] ? gr[0].ID_Pegawai : '';
-        return '<div class="kartu flt f3">' + pilihKotak('ajar.lihat', [['kelas', 'Lihat per kelas'], ['guru', 'Lihat per guru']], '', 'Cara melihat') + (s.lihat === 'guru' ? pilihKotak('ajar.guru', gr.map(function (g) { return [g.ID_Pegawai, g.Nama_Lengkap]; }), '', 'Guru') : pilihKotak('ajar.kelas', kl, '', 'Kelas')) + '<button class="tb utama" data-a="jadwalForm">' + ik('tambah') + 'Tambah Jadwal</button></div><div id="jdw"></div>';
+        var kl = kelasAktif(d.tahun).filter(function (k) { return !s.uk || puk(k) === s.uk; }), gr = guruAktif().filter(function (g) { return d.tugas.some(function (t) { return t[1] === g.ID_Pegawai && (!s.uk || t[3] && puk(t[3]) === s.uk); }); }); if (kl.indexOf(s.kelas) < 0) s.kelas = kl.filter(function (k) { return d.jadwal.some(function (j) { return j[4] === k; }); })[0] || kl[0] || ''; if (!gr.some(function (g) { return g.ID_Pegawai === s.guru; })) s.guru = gr[0] ? gr[0].ID_Pegawai : '';
+        return '<div class="kartu flt fjd">' + pilihKotak('ajar.uk', uks, 'Semua Unit') + pilihKotak('ajar.lihat', [['kelas', 'Lihat per kelas'], ['guru', 'Lihat per guru']], '', 'Cara melihat') + (s.lihat === 'guru' ? pilihKotak('ajar.guru', gr.map(function (g) { return [g.ID_Pegawai, g.Nama_Lengkap]; }), '', 'Guru') : pilihKotak('ajar.kelas', kl, '', 'Kelas')) + '<button class="tb utama" data-a="jadwalForm">' + ik('tambah') + 'Tambah Jadwal</button></div><div id="jdw"></div>';
       },
-      wali: function () { return '<p class="ket">' + ik('info') + '<span>Pilih nama guru, langsung tersimpan. Wali kelas bisa melihat daftar siswa kelasnya di halaman Jadwal Saya.</span></p><div class="kartu rapat" id="tbl"></div>'; },
-      mapel: function () { return '<div class="aksi"><button class="tb utama" data-a="mapelForm">' + ik('tambah') + 'Tambah Mapel</button></div><div class="kartu rapat" id="tbl"></div>'; }
-    }[s.tab]();
+      wali: function () { return '<p class="ket">' + ik('info') + '<span>Pilih nama guru, langsung tersimpan. Wali kelas bisa melihat daftar siswa kelasnya di halaman Jadwal Saya.</span></p><div class="kartu flt f1">' + pilihKotak('ajar.uk', uks, 'Semua Unit') + '</div><div class="kartu rapat" id="tbl"></div>'; },
+      mapel: function () { return saringMapel('<button class="tb utama" data-a="mapelForm">' + ik('tambah') + 'Tambah Mapel</button>') + '<div class="kartu rapat" id="tbl"></div>'; }
+    };
+    if (uks.indexOf(s.uk) < 0) s.uk = ''; puk = petaUnit(); isi = isi[s.tab]();
     return kepala('Mapel & Jadwal', 'Tahun ajaran ' + d.tahun + '. Siapa mengajar apa, di kelas mana, dan jam berapa. Aplikasi lain ikut memakai data ini.', '<button class="tb utama" data-a="imporAjar">' + ik('unggah') + 'Impor Excel</button>') +
       (kosong ? '<div class="awas">' + ik('info') + '<span>Belum ada data tahun ini. Paling cepat lewat <b>Impor Excel</b>: satu berkas untuk mapel, tugas guru, jadwal, dan wali kelas.' + (d.lalu ? ' Atau <button class="tl" data-a="ajarSalin">salin ' + angka(d.lalu.n) + ' tugas dari ' + E(d.lalu.tahun) + '</button>' : '') + '</span></div>' : '') +
       '<div class="tab" role="tablist">' + TAB_AJAR.map(function (x) { return '<button role="tab" data-a="ajarTab" data-t="' + x[0] + '" aria-selected="' + (x[0] === s.tab) + '">' + ik(x[2]) + x[1] + '</button>'; }).join('') + '</div>' + isi;
   },
-  saring: function (k) { if (k === 'lihat') Router.gambar(false); },
+  saring: function (k) { if (k === 'lihat' || k === 'uk' && HST.ajar.tab === 'jadwal') Router.gambar(false); },
   segar: function () {
     var s = HST.ajar, d = ajar(), wali = {}; Data.c.kelas.d.kelas.forEach(function (k) { if (k.tahun === d.tahun && k.status === 'Aktif' && k.wali) (wali[k.wali] = wali[k.wali] || []).push(k.nama); });
     if (s.tab === 'jadwal') { $('#jdw').innerHTML = papanJadwal(d, s); return; }
@@ -41,11 +44,11 @@ Hal.ajar = {
       L = saring(L, s, ['nama', 'jab', 'cari']).sort(function (a, b) { return a.nama < b.nama ? -1 : 1; });
       $('#tbl').innerHTML = tabel([['Guru', function (r) { return '<b class="nm">' + E(r.nama) + '</b><small>' + E([r.jab, r.unit].filter(Boolean).join(' · ')) + '</small>'; }, 'ut'], ['Mapel dan Kelas', function (r) { return r.t.length ? '<div class="tgs">' + r.t.map(function (x) { return '<span><b>' + E(x.mapel) + '</b> ' + (x.kelas.length ? E(x.kelas.join(', ')) : '<em>kelas belum diisi</em>') + '</span>'; }).join('') + '</div>' : '<span class="sb">Belum ada tugas</span>'; }], ['Wali Kelas', function (r) { return E(r.w.join(', ')) || '–'; }], ['Aksi', function (r) { return '<button class="tb kc" data-a="tugasForm" data-id="' + E(r.id) + '">' + ik('pensil') + 'Atur</button>'; }, 'kn']], L, { st: s, id: 'ajar', nama: 'guru', kosong: s.isi === 'belum' ? 'Semua guru sudah punya tugas' : 'Guru tidak ditemukan', bantu: s.isi === 'belum' ? ' ' : 'Pegawai dengan jabatan guru tampil di sini. Pilih Tampilkan semua pegawai untuk melihat yang lain.' });
     } else if (s.tab === 'wali') {
-      var K = Data.c.kelas.d.kelas.filter(function (k) { return k.tahun === d.tahun && k.status === 'Aktif'; }).sort(function (a, b) { return urutKelas(a.nama, b.nama); });
+      var K = Data.c.kelas.d.kelas.filter(function (k) { return k.tahun === d.tahun && k.status === 'Aktif' && (!s.uk || (k.unit || k.oto) === s.uk); }).sort(function (a, b) { return urutKelas(a.nama, b.nama); });
       $('#tbl').innerHTML = tabel([['Kelas', function (k) { return '<b class="nm">' + E(k.nama) + '</b>'; }, 'ut'], ['Unit', function (k) { return E(k.unit || k.oto); }], ['Wali Kelas', function (k) { return '<select class="wl" data-wali="' + E(k.id) + '" aria-label="Wali kelas ' + E(k.nama) + '">' + opsiGuru(k.wali, 'Belum ada') + '</select>'; }]], K, { st: { hal: 1 }, per: 200, nama: 'kelas', kosong: 'Belum ada kelas', bantu: 'Tambahkan di Reposisi Siswa, tab Daftar Kelas.' });
     } else {
-      var hit = function (i, l) { var o = {}; l.forEach(function (t) { (o[t[i]] = o[t[i]] || []).push(t); }); return o; }, T = hit(2, d.tugas), J = hit(5, d.jadwal);
-      $('#tbl').innerHTML = tabel([['Mata Pelajaran', function (m) { return '<b class="nm">' + E(m.nama) + '</b>'; }, 'ut'], ['Kode', function (m) { return E(m.kode) || '–'; }], ['Guru', function (m) { return angka((T[m.id] || []).map(function (t) { return t[1]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length); }], ['Jadwal per minggu', function (m) { return angka((J[m.id] || []).length); }], ['Aksi', function (m) { return '<div class="ak"><button class="tb kc" data-a="mapelForm" data-id="' + E(m.id) + '">' + ik('pensil') + 'Ubah</button><button class="tb kc tepi" data-a="mapelHapus" data-id="' + E(m.id) + '">' + ik('hapus') + 'Hapus</button></div>'; }, 'kn']], d.mapel.slice().sort(function (a, b) { return a.nama < b.nama ? -1 : 1; }), { st: { hal: 1 }, per: 200, nama: 'mapel', kosong: 'Belum ada mata pelajaran', bantu: 'Mapel dibuat otomatis saat impor atau saat mengatur tugas guru.' });
+      var hit = function (i, l) { var o = {}; l.forEach(function (t) { (o[t[i]] = o[t[i]] || []).push(t); }); return o; }, F = mapelTersaring(), T = hit(2, d.tugas.filter(function (t) { return !t[3] || F.di(t[3]); })), J = hit(5, d.jadwal.filter(function (j) { return F.di(j[4]); }));
+      $('#tbl').innerHTML = tabel([['Mata Pelajaran', function (m) { return '<b class="nm">' + E(m.nama) + '</b>'; }, 'ut'], F.kolom, ['Kode', function (m) { return E(m.kode) || '–'; }], ['Guru', function (m) { return angka((T[m.id] || []).map(function (t) { return t[1]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length); }], ['Jadwal per minggu', function (m) { return angka((J[m.id] || []).length); }], ['Aksi', function (m) { return '<div class="ak"><button class="tb kc" data-a="mapelForm" data-id="' + E(m.id) + '">' + ik('pensil') + 'Ubah</button><button class="tb kc tepi" data-a="mapelHapus" data-id="' + E(m.id) + '">' + ik('hapus') + 'Hapus</button></div>'; }, 'kn']], F.daftar, { st: { hal: 1 }, per: 300, nama: 'mapel', kosong: F.kosong, bantu: F.unit ? F.bantu : d.mapel.length ? ' ' : 'Mapel dibuat otomatis saat impor atau saat mengatur tugas guru.' });
     }
   }
 };
@@ -96,7 +99,11 @@ Aksi.mapelForm = function (b) {
   var m = ajar().mapel.filter(function (x) { return x.id === b.dataset.id; })[0] || { id: '', nama: '', kode: '' };
   buka(kepalaDialog(m.id ? 'Ubah mapel' : 'Tambah mapel') + '<form data-s="mapelSimpan" data-id="' + E(m.id) + '" novalidate><div class="di"><div class="fd"><label for="mn">Nama mata pelajaran</label><input id="mn" name="nama" value="' + E(m.nama) + '" maxlength="80" autocomplete="off"></div><div class="fd"><label for="mk">Kode</label><input id="mk" name="kode" value="' + E(m.kode) + '" maxlength="12" placeholder="Boleh kosong"></div></div><footer class="df"><button type="button" class="tb" data-a="tutup">Batal</button><button class="tb utama" type="submit">Simpan</button></footer></form>', 'kecil'); $('#mn').focus();
 };
-Aksi.mapelSimpan = function (f, b) { if (f.nama.value.trim().length < 2) { f.nama.focus(); return toast('Nama mapel minimal 2 karakter.', 'galat'); } simpanAjar('mapel.simpan', { id: f.dataset.id, nama: f.nama.value, kode: f.kode.value }, b, 'Mapel tersimpan'); };
+Aksi.mapelSimpan = function (f, b) { if (f.nama.value.trim().length < 2) { f.nama.focus(); return toast('Nama mapel minimal 2 karakter.', 'galat'); }
+  var u = HST.jabatan.mu, lama = {}; ajar().mapel.forEach(function (m) { lama[m.id] = 1; });
+  /* Mapel baru yang dibuat saat satu unit dipilih langsung masuk unit itu, supaya tidak hilang dari daftar */
+  if (!f.dataset.id && u && u !== '-' && mapelBisaUnit()) return sibuk(b, API.tulis('mapel.simpan', { nama: f.nama.value, kode: f.kode.value }).then(function (x) { terapkanAjar(x); return API.tulis('mapel.unit', { unit: u, masuk: x.data.mapel.filter(function (m) { return !lama[m.id]; }).map(function (m) { return m.id; }) }); }).then(function (x) { terapkanAjar(x); tutupLapis(true); if (Router.kini.id === 'ajar') Router.gambar(false); toast('Mapel tersimpan untuk ' + u); }).catch(gagal));
+  simpanAjar('mapel.simpan', { id: f.dataset.id, nama: f.nama.value, kode: f.kode.value }, b, 'Mapel tersimpan'); };
 Aksi.mapelHapus = function (b) {
   var id = b.dataset.id, d = ajar(), n = d.tugas.filter(function (t) { return t[2] === id; }).length + d.jadwal.filter(function (t) { return t[5] === id; }).length, lain = d.mapel.filter(function (m) { return m.id !== id; }).map(function (m) { return [m.id, m.nama]; });
   buka(kepalaDialog('Hapus ' + mapelNama(id)) + '<form data-s="mapelBuang" data-id="' + E(id) + '"><div class="di"><p>' + (n ? 'Masih dipakai ' + angka(n) + ' tugas dan jadwal. Pilih mapel penggantinya, semuanya akan dipindahkan ke sana.' : 'Mapel ini belum dipakai. Aman dihapus.') + '</p>' + (n ? '<div class="fd"><label for="mg">Gabungkan ke</label><select id="mg" name="ke">' + opsi(lain, '', 'Pilih mapel') + '</select></div>' : '') + '</div><footer class="df"><button type="button" class="tb" data-a="tutup">Batal</button><button class="tb bahaya" type="submit">' + (n ? 'Gabungkan' : 'Hapus') + '</button></footer></form>', 'kecil');

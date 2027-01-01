@@ -86,7 +86,7 @@ Hal.jabatan = {
     var s = HST.jabatan, d = jabD(); if (yayasan()) s.tab = 'rekap';
     if (s.tab === 'aturan') return kepala('Ketentuan Jabatan', 'JP tiap jabatan dan tugas tambahan menurut ketentuan yayasan. Perubahan langsung memperbarui total semua pemegangnya.') + tabPegawai('aturan') + '<div id="jpI" class="kol"></div>';
     if (s.tab === 'mapel') return kepala('JP Mapel', 'JP per minggu untuk satu kelas. JP mengajar guru = JP mapel × jumlah kelas yang diajar.', '<a class="tb" href="#/ajar">' + ik('ajar') + 'Atur Tugas Guru</a>') + tabPegawai('mapel') +
-      '<div class="kartu flt mpf">' + cariKotak('jabatan.mq', 'Cari mata pelajaran...') + pilihKotak('jabatan.mu', unitMapelPilihan().concat(mapelBisaUnit() ? [['-', 'Belum ditandai unitnya']] : []), 'Semua Unit') + (mapelBisaUnit() ? '<button class="tb" data-a="mapelUnit">' + ik('pensil') + 'Atur Mapel per Unit</button>' : '') + '</div><div id="jpI" class="kol"></div>';
+      saringMapel() + '<div id="jpI" class="kol"></div>';
     if (['-', '<', '>'].indexOf(s.jab) < 0 && !jabCari(s.jab)) s.jab = '';
     return kepala('Rekap JP', 'JP mengajar, jabatan, dan tugas tambahan tiap pegawai aktif, dijumlahkan dari semua unit.', '<button class="tb" data-a="jpUnduh">' + ik('excel', 'ij') + 'Unduh Excel</button>') + tabPegawai('rekap') +
       (yayasan() ? '' : d.daftar.length ? pesanJP() : '<div class="awas">' + ik('info') + '<span>Belum ada ketentuan jabatan. <button class="tl" data-a="jpTab" data-t="aturan">Atur jabatan dulu</button></span></div>') + '<div class="jpk" id="jpK"></div>' +
@@ -136,13 +136,23 @@ function petaUnitMapel() {
   var p = petaUnit(), o = {}; ajar().mapel.forEach(function (m) { o[m.id] = {}; (m.unit || []).forEach(function (u) { o[m.id][u] = 1; }); });
   ajar().tugas.forEach(function (t) { var u = t[3] && p(t[3]); if (u && u !== 'Belum diatur' && o[t[2]]) o[t[2]][u] = 1; }); return o;
 }
+/* Saringan mapel, dipakai bersama oleh JP Mapel dan Mapel & Jadwal; pilihannya ikut terbawa di antara keduanya */
+function saringMapel(tombol) { return '<div class="kartu flt mpf">' + cariKotak('jabatan.mq', 'Cari mata pelajaran...') + pilihKotak('jabatan.mu', unitMapelPilihan().concat(mapelBisaUnit() ? [['-', 'Belum ditandai unitnya']] : []), 'Semua Unit') + '<div class="tbs">' + (mapelBisaUnit() ? '<button class="tb" data-a="mapelUnit">' + ik('pensil') + 'Atur Mapel per Unit</button>' : '') + (tombol || '') + '</div></div>'; }
+function mapelTersaring() {
+  var s = HST.jabatan, d = ajar(), U = petaUnitMapel(), p = petaUnit(), cari = s.mq.trim().toLowerCase(), unit = s.mu && s.mu !== '-' ? s.mu : '';
+  return {
+    unit: unit, di: function (kelas) { return !unit || p(kelas) === unit; },
+    daftar: d.mapel.filter(function (m) { return (!s.mu || (s.mu === '-' ? !Object.keys(U[m.id]).length : U[m.id][s.mu])) && (!cari || (m.nama + ' ' + m.kode).toLowerCase().indexOf(cari) >= 0); }).sort(function (a, b) { return a.nama < b.nama ? -1 : 1; }),
+    kolom: ['Unit', function (m) { var u = Object.keys(U[m.id]).sort(); return u.length ? '<div class="tgs">' + u.map(function (x) { return '<span>' + E(x) + '</span>'; }).join('') + '</div>' : '<span class="sb">Belum ditandai</span>'; }],
+    kosong: unit && !cari ? 'Belum ada mapel untuk ' + unit : d.mapel.length ? 'Mapel tidak ditemukan' : 'Belum ada mata pelajaran', bantu: 'Klik Atur Mapel per Unit, lalu centang mapel yang dipakai unit ini.'
+  };
+}
 function segarMapel() {
-  var s = HST.jabatan, d = ajar(), g = {}, k = {}, U = petaUnitMapel(), p = petaUnit(), cari = s.mq.trim().toLowerCase(), diUnit = s.mu && s.mu !== '-';
-  d.tugas.forEach(function (t) { if (diUnit && t[3] && p(t[3]) !== s.mu) return; (g[t[2]] = g[t[2]] || {})[t[1]] = 1; if (t[3]) (k[t[2]] = k[t[2]] || {})[t[3]] = 1; });
-  var L = d.mapel.filter(function (m) { var u = Object.keys(U[m.id]); return (!s.mu || (s.mu === '-' ? !u.length : U[m.id][s.mu])) && (!cari || (m.nama + ' ' + m.kode).toLowerCase().indexOf(cari) >= 0); }).sort(function (a, b) { return a.nama < b.nama ? -1 : 1; });
-  var kol = [['Mata Pelajaran', function (m) { return '<b class="nm">' + E(m.nama) + '</b>'; }, 'ut'], ['Unit', function (m) { var u = Object.keys(U[m.id]).sort(); return u.length ? '<div class="tgs">' + u.map(function (x) { return '<span>' + E(x) + '</span>'; }).join('') + '</div>' : '<span class="sb">Belum ditandai</span>'; }], ['JP per minggu', function (m) { return '<input class="mjp" data-mjp="' + E(m.id) + '" inputmode="decimal" maxlength="5" value="' + E(jpIsi(m.jp)) + '" placeholder="–" aria-label="JP per minggu ' + E(m.nama) + '" autocomplete="off">'; }], ['Beda per tingkat', function (m) { var t = Object.keys(m.tk || {}); return '<button class="tl" data-a="mapelTingkat" data-id="' + E(m.id) + '">' + (t.length ? t.map(function (x) { return 'Kelas ' + x + ': ' + jpTeks(m.tk[x]); }).join(', ') : 'Atur') + '</button>'; }], ['Dipakai', function (m) { return angka(Object.keys(g[m.id] || {}).length) + ' guru, ' + angka(Object.keys(k[m.id] || {}).length) + ' kelas'; }]];
+  var d = ajar(), g = {}, k = {}, F = mapelTersaring();
+  d.tugas.forEach(function (t) { if (t[3] && !F.di(t[3])) return; (g[t[2]] = g[t[2]] || {})[t[1]] = 1; if (t[3]) (k[t[2]] = k[t[2]] || {})[t[3]] = 1; });
+  var kol = [['Mata Pelajaran', function (m) { return '<b class="nm">' + E(m.nama) + '</b>'; }, 'ut'], F.kolom, ['JP per minggu', function (m) { return '<input class="mjp" data-mjp="' + E(m.id) + '" inputmode="decimal" maxlength="5" value="' + E(jpIsi(m.jp)) + '" placeholder="–" aria-label="JP per minggu ' + E(m.nama) + '" autocomplete="off">'; }], ['Beda per tingkat', function (m) { var t = Object.keys(m.tk || {}); return '<button class="tl" data-a="mapelTingkat" data-id="' + E(m.id) + '">' + (t.length ? t.map(function (x) { return 'Kelas ' + x + ': ' + jpTeks(m.tk[x]); }).join(', ') : 'Atur') + '</button>'; }], ['Dipakai', function (m) { return angka(Object.keys(g[m.id] || {}).length) + ' guru, ' + angka(Object.keys(k[m.id] || {}).length) + ' kelas'; }]];
   $('#jpI').innerHTML = pesanJP() + (jabMengajar() || jabGuruTetap().length ? '' : '<div class="awas">' + ik('info') + '<span>JP mengajar baru dijumlahkan setelah ada jabatan dengan JP dihitung dari mengajar. <button class="tl" data-a="jpTab" data-t="aturan">Tambahkan jabatan Guru</button></span></div>') +
-    '<div class="kartu rapat">' + tabel(kol, L, { st: { hal: 1 }, per: 300, nama: 'mapel', kosong: diUnit ? 'Belum ada mapel untuk ' + s.mu : d.mapel.length ? 'Mapel tidak ditemukan' : 'Belum ada mata pelajaran', bantu: diUnit ? 'Klik Atur Mapel per Unit, lalu centang mapel yang dipakai unit ini.' : d.mapel.length ? ' ' : 'Tambahkan di menu Mapel & Jadwal, lalu isi siapa mengajar kelas mana di tab Tugas Guru.' }) + '</div>' +
+    '<div class="kartu rapat">' + tabel(kol, F.daftar, { st: { hal: 1 }, per: 300, nama: 'mapel', kosong: F.kosong, bantu: F.unit ? F.bantu : d.mapel.length ? ' ' : 'Tambahkan di menu Mapel & Jadwal, lalu isi siapa mengajar kelas mana di tab Tugas Guru.' }) + '</div>' +
     '<p class="ket">' + ik('info') + '<span>Mapel yang sama di SD dan SMP tetapi JP-nya berbeda: isi lewat Beda per tingkat. Contoh: kelas 1–6 diisi JP SD, kelas 7–9 diisi JP SMP.</span></p>';
 }
 /* Menandai mapel milik satu unit, banyak sekaligus */
@@ -157,7 +167,7 @@ Aksi.mapelUnit = function () {
 };
 Aksi.mapelUnitSimpan = function (f, b) {
   var m = [], k = [], u = f.unit.value; $$('#ml input', f).forEach(function (c) { if (c.checked !== c.defaultChecked) (c.checked ? m : k).push(c.value); }); if (!m.length && !k.length) return tutupLapis();
-  sibuk(b, API.tulis('mapel.unit', { unit: u, masuk: m, keluar: k }).then(function (x) { terapkanAjar(x); tutupLapis(true); HST.jabatan.mu = u; if (Router.kini.id === 'jabatan') Router.gambar(false); toast('Mapel ' + u + ' tersimpan'); }).catch(gagal));
+  sibuk(b, API.tulis('mapel.unit', { unit: u, masuk: m, keluar: k }).then(function (x) { terapkanAjar(x); tutupLapis(true); HST.jabatan.mu = u; if (Router.kini.id === 'jabatan' || Router.kini.id === 'ajar') Router.gambar(false); toast('Mapel ' + u + ' tersimpan'); }).catch(gagal));
 };
 function simpanMapelJp(p, b, pesan) { return API.tulis('mapel.jp', p, b ? undefined : { diam: true }).then(function (x) { terapkanAjar(x); if (pesan) toast(pesan); return x; }); }
 document.addEventListener('change', function (e) {
