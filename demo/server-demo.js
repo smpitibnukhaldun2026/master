@@ -237,7 +237,7 @@ function biodata_(id) {
   TABEL.Pegawai.kolom.forEach(function (k) { rec[k] = r[k] || ''; });
   o.dok = {}; Object.keys(DOKUMEN).forEach(function (j) { o.dok[j] = !!b[DOKUMEN[j]]; });
   at.isian.forEach(function (x) { var v = nilaiTambahan_(id, x.id); if (x.jenis === 'Berkas') o.dok[x.id] = !!v; else tambahan[x.id] = v; });
-  return { rec: rec, bio: o, tambahan: tambahan, isian: at.isian, wajib: at.wajib, terisi: terisi_(at, r, b), total: at.total };
+  return { rec: rec, bio: o, tambahan: tambahan, isian: at.isian, wajib: at.wajib, terisi: terisi_(at, r, b), total: at.total, jabatan: pilihanJabatan_(id) };
 }
 function aksiSayaData_(p, me) { if (!me.id) throw galat_('FORBIDDEN', 'Halaman ini untuk guru dan pegawai.'); return biodata_(me.id); }
 /* Untuk daftar pegawai: hanya tingkat kelengkapan, tanpa data pribadi */
@@ -832,7 +832,7 @@ function tugasJabatan_(id) { return DB.all('Tugas_Jabatan').filter(function (t) 
 function jenisJabatan_(v) { return v === 'Tambahan' || v === 'Mengajar' ? v : ''; }
 function aksiJabatanList_() {
   return {
-    target: +setelan_('TARGET_JP') || 24,
+    target: +setelan_('TARGET_JP') || 24, mandiri: bolehMandiri_(),
     daftar: DB.all('Jabatan').map(function (j) { return { id: j.ID_Jabatan, nama: j.Nama_Jabatan, jp: +j.JP || 0, jenis: jenisJabatan_(j.Jenis) }; }),
     tugas: DB.all('Tugas_Jabatan').map(function (t) { return [t.ID_Tugas, t.ID_Pegawai, t.ID_Jabatan, t.Unit_Kerja, t.JP]; })
   };
@@ -864,6 +864,34 @@ function aksiJabatanTarget_(p, me) {
     catatLog_(me.email, 'Semua', '-', [['Target JP', setelan_('TARGET_JP') || '24', n]]);
     if (DB.get('Pengaturan', 'TARGET_JP')) DB.update('Pengaturan', 'TARGET_JP', { Nilai: n }); else DB.insert('Pengaturan', [{ Kunci: 'TARGET_JP', Nilai: n, Keterangan: 'Target JP guru per minggu' }]);
     return aksiJabatanList_();
+  });
+}
+/* Guru memilih sendiri jabatan dan tugasnya dari daftar resmi. Admin bisa menutupnya setelah semua terisi */
+function bolehMandiri_() { return setelan_('JABATAN_MANDIRI') !== 'tidak'; }
+function pilihanJabatan_(id) {
+  var o = {}; tugasJabatan_(id).forEach(function (t) { o[t.ID_Jabatan] = 1; });
+  return { boleh: bolehMandiri_(), daftar: DB.all('Jabatan').map(function (j) { return { id: j.ID_Jabatan, nama: j.Nama_Jabatan, jenis: jenisJabatan_(j.Jenis) }; }), punya: Object.keys(o) };
+}
+function aksiJabatanMandiri_(p, me) {
+  var v = p.boleh ? 'ya' : 'tidak';
+  return kunci_(function () {
+    catatLog_(me.email, 'Semua', '-', [['Guru memilih jabatan sendiri', bolehMandiri_() ? 'ya' : 'tidak', v]]);
+    if (DB.get('Pengaturan', 'JABATAN_MANDIRI')) DB.update('Pengaturan', 'JABATAN_MANDIRI', { Nilai: v }); else DB.insert('Pengaturan', [{ Kunci: 'JABATAN_MANDIRI', Nilai: v, Keterangan: 'Guru boleh memilih jabatannya sendiri (ya/tidak)' }]);
+    return aksiJabatanList_();
+  });
+}
+/* pilih: [ID_Jabatan]. Hanya untuk diri sendiri. Unit dan JP khusus yang sudah diatur admin tetap, dan tidak bisa diisi dari sini */
+function aksiJabatanSaya_(p, me) {
+  if (!me.id) throw galat_('FORBIDDEN', 'Halaman ini untuk guru dan pegawai.');
+  var m = (Array.isArray(p.pilih) ? p.pilih : []).map(String).filter(function (x, i, a) { return a.indexOf(x) === i; }); if (m.length > 15) throw galat_('VALIDATION', 'Maksimal 15 jabatan dan tugas.');
+  return kunci_(function () {
+    if (!bolehMandiri_()) throw galat_('FORBIDDEN', 'Pengisian jabatan sudah ditutup sekolah. Hubungi admin bila ada yang salah.');
+    m.forEach(function (x) { if (!DB.get('Jabatan', x)) throw galat_('CONFLICT', 'Daftar jabatan baru saja berubah. Muat ulang halaman, lalu pilih lagi.'); });
+    ubahJabatan_([me.id], me, function () {
+      var T = tugasJabatan_(me.id), punya = {}; T.forEach(function (t) { if (m.indexOf(t.ID_Jabatan) < 0) DB.hapusIsi('Tugas_Jabatan', t.ID_Tugas); else punya[t.ID_Jabatan] = 1; });
+      tugasBaru_(m.filter(function (x) { return !punya[x]; }).map(function (x) { return [me.id, x]; }));
+    });
+    return hasilBio_(me.id, []);
   });
 }
 function teksKetentuan_(nama, jp, jenis) { return nama + (jenis === 'Mengajar' ? ', JP sesuai mengajar' : ' ' + jp + ' JP' + (jenis ? ' (tugas tambahan)' : '')); }
@@ -1181,7 +1209,7 @@ function lengkapiKelas_() {
 
 /* Konfigurasi.gs — struktur tabel, kolom yang boleh diubah, dan daftar aksi API.
    Tidak ada rahasia di berkas ini. Semua rahasia ada di Script Properties. */
-var APP_VERSION = '1.14.0';
+var APP_VERSION = '1.15.0';
 var APP_NAMA = 'Master Data Sekolah';
 
 /* Naikkan bila menambah tabel/kolom: database yang sudah ada dilengkapi otomatis, isinya tidak disentuh */
@@ -1281,6 +1309,8 @@ function daftarAksi_() {
     'jabatan.list':   { ver: 'jabatan', fn: aksiJabatanList_ },
     'jabatan.simpan': { tulis: true, fn: aksiJabatanSimpan_ },
     'jabatan.target': { tulis: true, fn: aksiJabatanTarget_ },
+    'jabatan.mandiri':{ tulis: true, fn: aksiJabatanMandiri_ },
+    'jabatan.saya':   { guru: true, tulis: true, fn: aksiJabatanSaya_ },
     'mapel.jp':       { tulis: true, fn: aksiMapelJp_ },
     'jabatan.hapus':  { tulis: true, fn: aksiJabatanHapus_ },
     'jabatan.pegawai':{ tulis: true, fn: aksiJabatanPegawai_ },
@@ -1314,7 +1344,7 @@ function daftarAksi_() {
 }
 
 /* Nama data di klien → tab yang memengaruhinya. Klien membandingkan versi ini, lalu hanya mengunduh yang berubah. */
-var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan', 'Pengaturan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'] };
+var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan', 'Pengaturan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan', 'Jabatan', 'Tugas_Jabatan', 'Pengaturan'] };
 
 /* Konsumen.gs — aplikasi konsumen: kunci API (hanya hash yang disimpan) dan endpoint sinkronisasi GET.
    Berkas ini tidak memiliki satu pun jalur tulis ke data siswa atau pegawai. */

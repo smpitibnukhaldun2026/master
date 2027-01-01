@@ -8,6 +8,10 @@ function jabCari(id) { return jabD().daftar.filter(function (j) { return j.id ==
 function jpTeks(n) { var s = String(Math.round(n * 10) / 10).split('.'); return angka(s[0]) + (s[1] ? ',' + s[1] : ''); }
 function jpIsi(n) { return String(n === undefined || n === null ? '' : n).replace('.', ','); }
 function jabLabel(j) { return j.nama + (j.jenis === 'Mengajar' ? ' (JP mengajar)' : ' (' + jpTeks(j.jp) + ' JP)'); }
+/* Pilihan jabatan resmi untuk formulir pegawai. Tulisan lama yang belum terhubung tetap bisa dipertahankan */
+function opsiJabatan(v) { var l = jabUrut().map(function (j) { return j.nama; }), ada = l.filter(function (n) { return n.toLowerCase() === String(v).toLowerCase(); })[0]; return opsi(l.map(function (n) { return [n, n]; }).concat(v && !ada ? [[v, v + ' (belum terhubung)']] : []), ada || v, 'Belum diisi'); }
+/* Isian tambahan buatan admin yang menanyakan hal yang sama dengan Ketentuan Jabatan */
+function isianDobel(x) { return x.aktif && x.jenis !== 'Berkas' && /jabatan|tugas tambahan/i.test(x.nama); }
 function jabMengajar() { return jabD().daftar.some(function (j) { return j.jenis === 'Mengajar'; }); }
 
 /* ---------- Hitungan ---------- */
@@ -71,7 +75,8 @@ function jabGuruTetap() { return jabD().daftar.filter(function (j) { return !j.j
 function mapelTanpaJP() { if (!Data.c.ajar) return []; return ajar().mapel.filter(function (m) { return ajar().tugas.some(function (t) { return t[2] === m.id && t[3] && jpMapel(m, t[3]) === null; }); }); }
 function pesanJP() {
   var g = jabGuruTetap(), m = jabMengajar() ? mapelTanpaJP() : [];
-  return g.map(function (j) { return '<div class="awas">' + ik('info') + '<span>JP <b>' + E(j.nama) + '</b> masih sama untuk semua, ' + jpTeks(j.jp) + ' JP. <button class="tl" data-a="jabForm" data-id="' + E(j.id) + '" data-j="Mengajar">Hitung dari mapel dan kelas yang diajar</button></span></div>'; }).join('') +
+  var I = Data.c.isian ? Data.c.isian.d.isian.filter(isianDobel) : [];
+  return I.map(function (x) { return '<div class="awas">' + ik('awas') + '<span>Isian biodata <b>' + E(x.nama) + '</b> membuat guru mengisi jabatan dua kali. Jabatan sekarang dipilih dari daftar di sini. <button class="tl" data-a="isianStatus" data-id="' + E(x.id) + '" data-v="">Nonaktifkan isian itu</button></span></div>'; }).join('') + g.map(function (j) { return '<div class="awas">' + ik('info') + '<span>JP <b>' + E(j.nama) + '</b> masih sama untuk semua, ' + jpTeks(j.jp) + ' JP. <button class="tl" data-a="jabForm" data-id="' + E(j.id) + '" data-j="Mengajar">Hitung dari mapel dan kelas yang diajar</button></span></div>'; }).join('') +
     (m.length ? '<div class="awas">' + ik('awas') + '<span>' + angka(m.length) + ' mapel yang diajarkan belum punya JP, jadi belum ikut dihitung. ' + (HST.jabatan.tab === 'mapel' ? 'Isi di tabel ini.' : '<button class="tl" data-a="jpTab" data-t="mapel">Isi JP Mapel</button>') + '</span></div>' : '');
 }
 Hal.jabatan = {
@@ -106,6 +111,7 @@ function segarAturan() {
   var tb = function (a, j, i, t, k) { return '<button class="tb kc' + (k || '') + '" data-a="' + a + '" data-id="' + E(j.id) + '">' + ik(i) + t + '</button>'; };
   var kartu = function (judul, ket, jenis, tombol, l, kosong, bantu) { return '<div class="kartu rapat"><div class="kj ps"><div><h2>' + judul + '</h2><p>' + ket + '</p></div><button class="tb utama" data-a="jabForm" data-j="' + jenis + '">' + ik('tambah') + tombol + '</button></div>' + tabel([['Nama', function (j) { return '<b class="nm">' + E(j.nama) + '</b>'; }, 'ut'], ['JP', function (j) { return j.jenis === 'Mengajar' ? '<span class="chip ungu">Dihitung dari mengajar</span>' : '<b class="jpt">' + jpTeks(j.jp) + '</b>'; }], ['Pemegang', function (j) { return angka(Object.keys(n[j.id] || {}).length) + ' pegawai'; }], ['Aksi', function (j) { return '<div class="ak">' + tb('jabPegawai', j, 'pegawai', 'Pegawai') + tb('jabForm', j, 'pensil', 'Edit') + tb('jabHapus', j, 'hapus', 'Hapus', ' tepi') + '</div>'; }, 'kn']], l, { st: { hal: 1 }, per: 200, nama: 'data', kosong: kosong, bantu: bantu }) + '</div>'; };
   $('#jpI').innerHTML = pesanJP() + '<div class="kartu jtg"><div><small>Target JP guru per minggu</small><b>' + jpTeks(jpTarget()) + ' JP</b><span class="sb">Pembanding total JP guru di Rekap, termasuk tugas tambahan.</span></div><button class="tb" data-a="jpTargetForm">' + ik('pensil') + 'Edit target</button></div>' +
+    '<div class="kartu jtg"><div><h2>Guru memilih jabatannya sendiri</h2><span class="sb">Di Biodata Saya, guru mencentang jabatan dan tugas dari daftar di bawah, lalu langsung masuk Rekap JP. Matikan setelah semua terisi.</span></div>' + saklarKecil('jabMandiri', '', d.mandiri !== false, 'Guru boleh memilih jabatannya sendiri') + '</div>' +
     kartu('Jabatan', 'Pekerjaan pokok, misalnya Guru atau Kepala Sekolah.', '', 'Tambah Jabatan', J.filter(function (j) { return j.jenis !== 'Tambahan'; }), 'Belum ada jabatan', 'Mulai dari Guru, lalu pilih JP dihitung dari mengajar.') +
     kartu('Tugas Tambahan', 'Ditambahkan ke JP pokok, misalnya Kesiswaan 2 JP atau Wali Kelas 2 JP.', 'Tambahan', 'Tambah Tugas', J.filter(function (j) { return j.jenis === 'Tambahan'; }), 'Belum ada tugas tambahan', 'Klik Tambah Tugas, misalnya Kesiswaan 2 JP.') +
     (L.length ? '<div class="kartu rapat"><div class="kj ps"><div><h2>Jabatan Lama yang Belum Terhubung</h2><p>Sudah tertulis di data pegawai, tetapi belum punya JP. Hubungkan supaya ikut dihitung.</p></div></div>' + tabel([['Jabatan', function (x) { return '<b class="nm">' + E(x.nama) + '</b>'; }, 'ut'], ['Pegawai', function (x) { return angka(x.n); }], ['Aksi', function (x) { return '<button class="tb kc" data-a="jabHubung" data-n="' + E(x.nama) + '">' + ik('tambah') + 'Hubungkan</button>'; }, 'kn']], L, { st: { hal: 1 }, per: 200, nama: 'jabatan' }) + '</div>' : '');
@@ -114,7 +120,7 @@ Aksi.jpSaring = function (b) { Object.assign(HST.jabatan, { jab: b.dataset.j, q:
 function simpanJab(aksi, p, b, pesan) {
   return sibuk(b, API.tulis(aksi, p).then(function (x) {
     (x.data.pegawai || []).forEach(function (r) { Data.ubahOrang('pegawai', r); Bio.rec(r.ID_Pegawai, orang('Pegawai', r.ID_Pegawai)); });
-    Data.isi('jabatan', { target: x.data.target, daftar: x.data.daftar, tugas: x.data.tugas }, x.versi ? x.versi.b.jabatan : ''); Data.setelahTulis(x, ['jabatan', 'pegawai']); tutupLapis(true); if (Router.kini.id === 'jabatan') Router.gambar(false); toast(pesan);
+    Data.isi('jabatan', { target: x.data.target, mandiri: x.data.mandiri, daftar: x.data.daftar, tugas: x.data.tugas }, x.versi ? x.versi.b.jabatan : ''); Data.setelahTulis(x, ['jabatan', 'pegawai']); tutupLapis(true); if (Router.kini.id === 'jabatan') Router.gambar(false); toast(pesan);
   }).catch(gagal));
 }
 var KAKI_SIMPAN = '<button type="button" class="tb" data-a="tutup">Batal</button><button class="tb utama" type="submit">Simpan</button></footer></form>';
@@ -143,6 +149,7 @@ Aksi.mapelTingkatSimpan = function (f, b) {
 };
 
 /* ---------- Ketentuan ---------- */
+Aksi.jabMandiri = function (b) { var v = b.getAttribute('aria-checked') !== 'true'; simpanJab('jabatan.mandiri', { boleh: v }, b, v ? 'Guru bisa memilih jabatannya' : 'Pengisian jabatan oleh guru ditutup'); };
 Aksi.jpTargetForm = function () { buka(kepalaDialog('Target JP guru') + '<form data-s="jpTargetSimpan" novalidate><div class="di"><div class="fd"><label for="jt">JP per minggu</label><input id="jt" name="jp" inputmode="decimal" maxlength="5" value="' + E(jpIsi(jpTarget())) + '" autocomplete="off"></div></div><footer class="df">' + KAKI_SIMPAN, 'kecil'); $('#jt').select(); };
 Aksi.jpTargetSimpan = function (f, b) { if (!jpSah(f.jp.value, true) || parseFloat(f.jp.value) < 1) { f.jp.focus(); return toast('Isi target dengan angka 1 sampai 100.', 'galat'); } simpanJab('jabatan.target', { jp: f.jp.value }, b, 'Target JP tersimpan'); };
 var JENIS_JAB = [['', 'Jabatan, JP tetap'], ['Mengajar', 'Guru, JP dihitung dari mapel dan kelas yang diajar'], ['Tambahan', 'Tugas tambahan, JP tetap']];
