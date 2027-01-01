@@ -818,7 +818,8 @@ function catatLog_(admin, tabel, id, daftar) {   // daftar: [[kolom, lama, baru]
 function logArray_(baris) { return baris.map(function (r) { return TABEL.Log_Perubahan.kolom.map(function (k) { return r[k] || ''; }); }); }
 function setelan_(k) { var r = DB.get('Pengaturan', k); return r ? r.Nilai : ''; }
 
-/* Jabatan.gs — ketentuan JP tiap jabatan, jabatan yang dipegang pegawai, dan total JP-nya.
+/* Jabatan.gs — ketentuan JP tiap jabatan dan tugas tambahan, siapa pemegangnya, dan target JP.
+   Jenis: '' = jabatan dengan JP tetap · Tambahan = tugas tambahan dengan JP tetap · Mengajar = JP dihitung dari JP mapel x kelas yang diajar (dihitung di layar).
    JP kosong di Tugas_Jabatan = ikut ketentuan jabatan. Unit kosong = ikut unit kerja pegawai.
    Kolom Pegawai.Jabatan ikut diperbarui, jadi aplikasi lain tetap membaca jabatan seperti biasa. */
 function jp_(v, wajib) {
@@ -828,15 +829,17 @@ function jp_(v, wajib) {
 }
 function jabatanNama_(n) { n = rapi_(n, 60).toLowerCase(); return DB.all('Jabatan').filter(function (j) { return j.Nama_Jabatan.toLowerCase() === n; })[0]; }
 function tugasJabatan_(id) { return DB.all('Tugas_Jabatan').filter(function (t) { return t.ID_Pegawai === id; }); }
+function jenisJabatan_(v) { return v === 'Tambahan' || v === 'Mengajar' ? v : ''; }
 function aksiJabatanList_() {
   return {
-    daftar: DB.all('Jabatan').map(function (j) { return { id: j.ID_Jabatan, nama: j.Nama_Jabatan, jp: +j.JP || 0 }; }),
+    target: +setelan_('TARGET_JP') || 24,
+    daftar: DB.all('Jabatan').map(function (j) { return { id: j.ID_Jabatan, nama: j.Nama_Jabatan, jp: +j.JP || 0, jenis: jenisJabatan_(j.Jenis) }; }),
     tugas: DB.all('Tugas_Jabatan').map(function (t) { return [t.ID_Tugas, t.ID_Pegawai, t.ID_Jabatan, t.Unit_Kerja, t.JP]; })
   };
 }
 /* Ringkasan untuk log: "Guru 24 JP, Kesiswaan 2 JP (SMPIT)" */
 function ringkasJabatan_(id) {
-  return tugasJabatan_(id).map(function (t) { var j = DB.get('Jabatan', t.ID_Jabatan) || {}; return (j.Nama_Jabatan || '?') + ' ' + (t.JP === '' ? j.JP : t.JP) + ' JP' + (t.Unit_Kerja ? ' (' + t.Unit_Kerja + ')' : ''); }).join(', ');
+  return tugasJabatan_(id).map(function (t) { var j = DB.get('Jabatan', t.ID_Jabatan) || {}; return (j.Nama_Jabatan || '?') + ' ' + (t.JP !== '' ? t.JP + ' JP' : j.Jenis === 'Mengajar' ? 'sesuai mengajar' : j.JP + ' JP') + (t.Unit_Kerja ? ' (' + t.Unit_Kerja + ')' : ''); }).join(', ');
 }
 /* Menulis perubahan lewat fn, lalu menyamakan kolom Jabatan pegawai dan mencatat lognya. ids: pegawai yang terdampak */
 function ubahJabatan_(ids, me, fn) {
@@ -855,15 +858,24 @@ function tugasBaru_(daftar) { sisip_('Tugas_Jabatan', daftar.map(function (t) { 
 function pemegang_(idJabatan) { return DB.all('Tugas_Jabatan').filter(function (t) { return t.ID_Jabatan === idJabatan; }); }
 function pemilikTugas_(t) { return t.ID_Pegawai; }
 
+function aksiJabatanTarget_(p, me) {
+  var n = jp_(p.jp, true); if (+n < 1) throw galat_('VALIDATION', 'Target JP minimal 1.');
+  return kunci_(function () {
+    catatLog_(me.email, 'Semua', '-', [['Target JP', setelan_('TARGET_JP') || '24', n]]);
+    if (DB.get('Pengaturan', 'TARGET_JP')) DB.update('Pengaturan', 'TARGET_JP', { Nilai: n }); else DB.insert('Pengaturan', [{ Kunci: 'TARGET_JP', Nilai: n, Keterangan: 'Target JP guru per minggu' }]);
+    return aksiJabatanList_();
+  });
+}
+function teksKetentuan_(nama, jp, jenis) { return nama + (jenis === 'Mengajar' ? ', JP sesuai mengajar' : ' ' + jp + ' JP' + (jenis ? ' (tugas tambahan)' : '')); }
 /* Tambah atau ubah ketentuan. Mengubah JP langsung mengubah total semua pemegang yang mengikuti ketentuan */
 function aksiJabatanSimpan_(p, me) {
-  var nama = rapi_(p.nama, 60), jp = jp_(p.jp, true); if (nama.length < 2) throw galat_('VALIDATION', 'Nama jabatan minimal 2 karakter.');
+  var nama = rapi_(p.nama, 60), jenis = jenisJabatan_(p.jenis), jp = jenis === 'Mengajar' ? '0' : jp_(p.jp, true); if (nama.length < 2) throw galat_('VALIDATION', 'Nama jabatan minimal 2 karakter.');
   return kunci_(function () {
     var ada = jabatanNama_(nama), j = p.id ? DB.get('Jabatan', p.id) : null; if (p.id && !j) throw galat_('NOT_FOUND', 'Jabatan tidak ditemukan.');
     if (ada && ada !== j) throw galat_('VALIDATION', 'Jabatan ' + ada.Nama_Jabatan + ' sudah ada.');
     return ubahJabatan_(j ? pemegang_(j.ID_Jabatan).map(pemilikTugas_) : [], me, function () {
-      catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', j ? j.Nama_Jabatan + ' ' + j.JP + ' JP' : '', nama + ' ' + jp + ' JP']]);
-      if (j) DB.update('Jabatan', p.id, { Nama_Jabatan: nama, JP: jp }); else sisip_('Jabatan', [{ ID_Jabatan: DB.idBaru('Jabatan'), Nama_Jabatan: nama, JP: jp }]);
+      catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', j ? teksKetentuan_(j.Nama_Jabatan, j.JP, j.Jenis) : '', teksKetentuan_(nama, jp, jenis)]]);
+      if (j) DB.update('Jabatan', p.id, { Nama_Jabatan: nama, JP: jp, Jenis: jenis }); else sisip_('Jabatan', [{ ID_Jabatan: DB.idBaru('Jabatan'), Nama_Jabatan: nama, JP: jp, Jenis: jenis }]);
     });
   });
 }
@@ -874,7 +886,7 @@ function aksiJabatanHapus_(p, me) {
     if (p.ke && (p.ke === p.id || !DB.get('Jabatan', p.ke))) throw galat_('VALIDATION', 'Pilih jabatan pengganti yang lain.');
     var T = pemegang_(p.id);
     return ubahJabatan_(T.map(pemilikTugas_), me, function () {
-      catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', j.Nama_Jabatan + ' ' + j.JP + ' JP', '(dihapus)']]);
+      catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', teksKetentuan_(j.Nama_Jabatan, j.JP, j.Jenis), '(dihapus)']]);
       T.forEach(function (t) { if (p.ke && !tugasJabatan_(t.ID_Pegawai).some(function (x) { return x.ID_Jabatan === p.ke && x.Unit_Kerja === t.Unit_Kerja; })) DB.update('Tugas_Jabatan', t.ID_Tugas, { ID_Jabatan: p.ke }); else DB.hapusIsi('Tugas_Jabatan', t.ID_Tugas); });
       DB.hapusIsi('Jabatan', p.id);
     });
@@ -910,7 +922,7 @@ function aksiJabatanDaftar_(p, me) {
   return kunci_(function () {
     var j = jabatanNama_(nama), punya = {}; DB.all('Tugas_Jabatan').forEach(function (t) { punya[t.ID_Pegawai] = 1; });
     var ids = DB.all('Pegawai').filter(function (r) { return r.Jabatan === teks && !punya[r.ID_Pegawai]; }).map(pemilikTugas_), id = j ? j.ID_Jabatan : DB.idBaru('Jabatan');
-    if (!j) { var jp = jp_(p.jp, true); catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', '', nama + ' ' + jp + ' JP']]); sisip_('Jabatan', [{ ID_Jabatan: id, Nama_Jabatan: nama, JP: jp }]); }
+    if (!j) { var jenis = jenisJabatan_(p.jenis), jp = jenis === 'Mengajar' ? '0' : jp_(p.jp, true); catatLog_(me.email, 'Semua', '-', [['Ketentuan jabatan', '', teksKetentuan_(nama, jp, jenis)]]); sisip_('Jabatan', [{ ID_Jabatan: id, Nama_Jabatan: nama, JP: jp, Jenis: jenis }]); }
     return ubahJabatan_(ids, me, function () { tugasBaru_(ids.map(function (x) { return [x, id]; })); });
   });
 }
@@ -1169,11 +1181,11 @@ function lengkapiKelas_() {
 
 /* Konfigurasi.gs — struktur tabel, kolom yang boleh diubah, dan daftar aksi API.
    Tidak ada rahasia di berkas ini. Semua rahasia ada di Script Properties. */
-var APP_VERSION = '1.13.0';
+var APP_VERSION = '1.14.0';
 var APP_NAMA = 'Master Data Sekolah';
 
 /* Naikkan bila menambah tabel/kolom: database yang sudah ada dilengkapi otomatis, isinya tidak disentuh */
-var SKEMA = '8';
+var SKEMA = '9';
 
 var TABEL = {
   Siswa: {
@@ -1193,13 +1205,13 @@ var TABEL = {
   Biodata_Tambahan: { pk: 'ID_Nilai', kolom: ['ID_Nilai', 'ID_Pegawai', 'ID_Isian', 'Nilai', 'Updated_At'] },
   Kelas: { pk: 'ID_Kelas', awalan: 'K-', kolom: ['ID_Kelas', 'Nama_Kelas', 'Tingkat', 'Tahun_Ajaran', 'Status', 'Unit_Kerja', 'ID_Wali'] },
   /* Mata pelajaran, siapa mengajar apa di kelas mana, dan jadwalnya. Tugas dan jadwal berlaku per tahun ajaran */
-  Mapel: { pk: 'ID_Mapel', awalan: 'M-', kolom: ['ID_Mapel', 'Nama_Mapel', 'Kode'] },
+  Mapel: { pk: 'ID_Mapel', awalan: 'M-', kolom: ['ID_Mapel', 'Nama_Mapel', 'Kode', 'JP', 'JP_Tingkat'] },
   Mengajar: { pk: 'ID_Mengajar', awalan: 'T-', kolom: ['ID_Mengajar', 'ID_Pegawai', 'ID_Mapel', 'Kelas', 'Tahun_Ajaran'] },
   Jadwal: { pk: 'ID_Jadwal', awalan: 'J-', kolom: ['ID_Jadwal', 'Hari', 'Mulai', 'Selesai', 'Kelas', 'ID_Mapel', 'ID_Pegawai', 'Ruang', 'Tahun_Ajaran'] },
   /* Daftar unit resmi. Jenjang (SD/SMP/SMA) menentukan unit kelas yang dibiarkan Otomatis */
   Unit: { pk: 'ID_Unit', awalan: 'U-', kolom: ['ID_Unit', 'Nama_Unit', 'Jenjang'] },
   /* Ketentuan JP tiap jabatan, dan jabatan yang dipegang tiap pegawai (boleh lebih dari satu) */
-  Jabatan: { pk: 'ID_Jabatan', awalan: 'JB-', kolom: ['ID_Jabatan', 'Nama_Jabatan', 'JP'] },
+  Jabatan: { pk: 'ID_Jabatan', awalan: 'JB-', kolom: ['ID_Jabatan', 'Nama_Jabatan', 'JP', 'Jenis'] },
   Tugas_Jabatan: { pk: 'ID_Tugas', awalan: 'TJ-', kolom: ['ID_Tugas', 'ID_Pegawai', 'ID_Jabatan', 'Unit_Kerja', 'JP'] },
   Riwayat_Kelas: { pk: 'ID_Riwayat', awalan: 'R-', kolom: ['ID_Riwayat', 'ID_Siswa', 'Jenis', 'Kelas_Asal', 'Kelas_Tujuan', 'Tahun_Ajaran', 'Waktu', 'Admin', 'Catatan'] },
   Log_Perubahan: { pk: '', kolom: ['Waktu', 'Admin', 'Tabel', 'ID_Data', 'Kolom_Diubah', 'Nilai_Lama', 'Nilai_Baru'] },
@@ -1268,6 +1280,8 @@ function daftarAksi_() {
     'unit.pegawai':   { tulis: true, fn: aksiUnitPegawai_ },
     'jabatan.list':   { ver: 'jabatan', fn: aksiJabatanList_ },
     'jabatan.simpan': { tulis: true, fn: aksiJabatanSimpan_ },
+    'jabatan.target': { tulis: true, fn: aksiJabatanTarget_ },
+    'mapel.jp':       { tulis: true, fn: aksiMapelJp_ },
     'jabatan.hapus':  { tulis: true, fn: aksiJabatanHapus_ },
     'jabatan.pegawai':{ tulis: true, fn: aksiJabatanPegawai_ },
     'jabatan.isi':    { tulis: true, fn: aksiJabatanIsi_ },
@@ -1300,7 +1314,7 @@ function daftarAksi_() {
 }
 
 /* Nama data di klien → tab yang memengaruhinya. Klien membandingkan versi ini, lalu hanya mengunduh yang berubah. */
-var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'] };
+var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan', 'Pengaturan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'] };
 
 /* Konsumen.gs — aplikasi konsumen: kunci API (hanya hash yang disimpan) dan endpoint sinkronisasi GET.
    Berkas ini tidak memiliki satu pun jalur tulis ke data siswa atau pegawai. */
@@ -1457,7 +1471,7 @@ function aksiAjarList_() {
   var tl = Object.keys(lalu).filter(function (x) { return x < th; }).sort().pop();
   return {
     tahun: th, lalu: tl ? { tahun: tl, n: lalu[tl] } : null,
-    mapel: DB.all('Mapel').map(function (m) { return { id: m.ID_Mapel, nama: m.Nama_Mapel, kode: m.Kode }; }),
+    mapel: DB.all('Mapel').map(function (m) { return { id: m.ID_Mapel, nama: m.Nama_Mapel, kode: m.Kode, jp: m.JP || '', tk: uraiJpTingkat_(m.JP_Tingkat) }; }),
     tugas: tugas.map(function (r) { return [r.ID_Mengajar, r.ID_Pegawai, r.ID_Mapel, r.Kelas]; }),
     jadwal: tahunIni_('Jadwal', th).map(function (r) { return [r.ID_Jadwal, r.Hari, r.Mulai, r.Selesai, r.Kelas, r.ID_Mapel, r.ID_Pegawai, r.Ruang]; })
   };
@@ -1469,6 +1483,18 @@ function aksiMapelSimpan_(p) {
     if (ada && ada !== m) throw galat_('VALIDATION', ada.Nama_Mapel + ' sudah ada.');
     if (m) DB.update('Mapel', p.id, { Nama_Mapel: nama, Kode: kode }); else sisip_('Mapel', [{ ID_Mapel: DB.idBaru('Mapel'), Nama_Mapel: nama, Kode: kode }]);
     return aksiAjarList_();
+  });
+}
+/* JP per minggu untuk satu kelas. JP_Tingkat menyimpan pengecualian, contoh "1=4, 9=6" */
+function uraiJpTingkat_(s) { var o = {}; String(s || '').split(',').forEach(function (x) { var m = /^\s*(\d{1,2})=(\d{1,3}(?:\.\d)?)\s*$/.exec(x); if (m) o[m[1]] = +m[2]; }); return o; }
+/* jp dan tingkat boleh dikirim salah satu saja; yang tidak dikirim tidak berubah */
+function aksiMapelJp_(p, me) {
+  var ubah = {}; if (p.jp !== undefined) ubah.JP = jp_(p.jp);
+  if (p.tingkat !== undefined) ubah.JP_Tingkat = Object.keys(p.tingkat || {}).map(Number).filter(function (t) { return t >= 1 && t <= 13 && jp_(p.tingkat[t]) !== ''; }).sort(function (a, b) { return a - b; }).map(function (t) { return t + '=' + jp_(p.tingkat[t]); }).join(', ');
+  return kunci_(function () {
+    var m = DB.get('Mapel', p.id); if (!m) throw galat_('NOT_FOUND', 'Mata pelajaran tidak ditemukan.');
+    var teks = function () { return m.Nama_Mapel + ' ' + (m.JP || '-') + ' JP' + (m.JP_Tingkat ? ', tingkat ' + m.JP_Tingkat : ''); }, lama = teks(); DB.update('Mapel', p.id, ubah);
+    if (teks() !== lama) catatLog_(me.email, 'Semua', '-', [['JP mapel', lama, teks()]]); return aksiAjarList_();
   });
 }
 /* Menghapus, atau menggabungkan ke mapel lain (misalnya "MTK" ke "Matematika") */
@@ -1942,9 +1968,10 @@ function tambahContohSD() {
   G.forEach(function (g, i) { var m = g.Jabatan.replace('Guru ', ''); [['7A', '7B'], ['8A', '8B'], ['9A', '9B']].forEach(function (k, x) { if (i > 4 && x) return; v.push([g.NIP, m, k[0], H[(i + x) % 5], J[(i + x) % 3][0], J[(i + x) % 3][1], '', '']); v.push([g.NIP, m, k[1], H[(i + x + 2) % 5], J[i % 3][0], J[i % 3][1], '', '']); }); });
   ['7A', '7B', '8A', '8B', '9A', '9B'].forEach(function (k, i) { v.push([G[i % G.length].NIP, '', k, '', '', '', '', 'Ya']); });
   aksiAjarImpor_({ nilai: v });
-  var me = { email: 'contoh@contoh.sch.id' }; [['Guru', 24], ['Kepala Sekolah', 24], ['Wakil Kepala Sekolah', 12], ['Kesiswaan', 2], ['Wali Kelas', 2]].forEach(function (x) { aksiJabatanSimpan_({ nama: x[0], jp: x[1] }, me); });
+  var me = { email: 'contoh@contoh.sch.id' }; [['Guru', '', 'Mengajar'], ['Kepala Sekolah', 24], ['Wakil Kepala Sekolah', 12], ['Kesiswaan', 2, 'Tambahan'], ['Wali Kelas', 2, 'Tambahan']].forEach(function (x) { aksiJabatanSimpan_({ nama: x[0], jp: x[1], jenis: x[2] }, me); });
+  aksiAjarList_().mapel.forEach(function (m, i) { if (!/PJOK/.test(m.nama)) aksiMapelJp_({ id: m.id, jp: [5, 6, 5, 4, 4][i] || 3, tingkat: i ? {} : { 9: 6 } }, me); });
   var J = {}; aksiJabatanList_().daftar.forEach(function (j) { J[j.nama] = j.id; });
-  G.forEach(function (g, i) { var d = [{ jabatan: J.Guru, unit: '', jp: i === 2 ? '12' : '' }]; if (i === 1) d.push({ jabatan: J.Kesiswaan, unit: '', jp: '' }); if (i === 2) d.push({ jabatan: J.Guru, unit: 'SDIT', jp: '10' }); if (i < 6) d.push({ jabatan: J['Wali Kelas'], unit: '', jp: '' }); aksiJabatanPegawai_({ id: g.ID_Pegawai, daftar: d }, me); });
+  G.forEach(function (g, i) { var d = [{ jabatan: J.Guru, unit: '', jp: '' }]; if (i === 1) d.push({ jabatan: J.Kesiswaan, unit: '', jp: '' }); if (i === 2) d.push({ jabatan: J.Guru, unit: 'SDIT', jp: '4' }); if (i < 6) d.push({ jabatan: J['Wali Kelas'], unit: '', jp: '' }); aksiJabatanPegawai_({ id: g.ID_Pegawai, daftar: d }, me); });
 }
 
 function reset() { _PROP = null; _VERS = {}; _SS = null; _DB = {}; _PEND = {}; _UBAH = null; }
