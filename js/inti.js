@@ -1,6 +1,6 @@
 /* inti.js — klien API, penyimpanan data di browser, dan sesi.
    Prinsip: data lengkap diunduh sekali, lalu semua klik menu, cari, filter, dan buka detail bekerja dari memori. */
-var VERSI = '1.12.1', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
+var VERSI = '1.13.0', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function E(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -138,7 +138,7 @@ function orang(t, id) { if (guru()) return Data.c.saya && Data.c.saya.d.rec; var
 /* ---------- Sesi: token hanya di sessionStorage, hilang saat tab ditutup ---------- */
 var Sesi = {
   boot: null,
-  peran: function () { Data.NAMA = guru() ? ['saya', 'jadwalku'] : ['dash', 'siswa', 'pegawai', 'kelas', 'riwayat', 'log', 'app', 'admin', 'biodata', 'isian', 'cadangan', 'unit', 'ajar']; },
+  peran: function () { Data.NAMA = guru() ? ['saya', 'jadwalku'] : ['dash', 'siswa', 'pegawai', 'kelas', 'riwayat', 'log', 'app', 'admin', 'biodata', 'isian', 'cadangan', 'unit', 'ajar', 'jabatan']; },
   gantiToken: function (t) { API.token = t; Simpan.taruh('token', t); },
   terapkan: function (b) { this.boot = b; this.peran(); Simpan.taruh('boot', b); Kepala.segar(); },
   /* Setelah F5 tampilan memakai data tersimpan; identitas sekolah yang mungkin baru diubah admin lain menyusul di latar */

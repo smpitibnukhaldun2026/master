@@ -94,7 +94,7 @@ var Router = {
     if (this.kini) this.gulir[this.kini.id + this.kini.arg] = scrollY;
     var pindah = !this.kini || this.kini.id !== r.id || this.kini.arg !== r.arg;
     this.kini = r; this.tergambar = false; document.body.classList.remove('sisi-buka'); tutupLapis(true);
-    var m = r.id === 'biodata' && !guru() ? 'pegawai' : r.id === 'siswa-detail' && (orang('Siswa', r.arg) || {}).Jenis_Keluar ? 'alumni' : r.id.replace('-detail', ''); $$('[data-m]').forEach(function (a) { if (a.dataset.m === m) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    var m = r.id === 'jabatan' || r.id === 'biodata' && !guru() ? 'pegawai' : r.id === 'siswa-detail' && (orang('Siswa', r.arg) || {}).Jenis_Keluar ? 'alumni' : r.id.replace('-detail', ''); $$('[data-m]').forEach(function (a) { if (a.dataset.m === m) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     document.title = h.judul + ' · Master Data Sekolah'; $('#judulAtas').textContent = h.judul;
     if (Data.punya(h.data)) { this.gambar(pindah); Data.segarkan(); return; }
     var t = setTimeout(function () { if (seq === self.seq) el.innerHTML = '<div class="rangka"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r3"></i><i class="r3"></i></div>'; }, 90);
