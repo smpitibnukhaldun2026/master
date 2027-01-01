@@ -1,6 +1,6 @@
 /* inti.js — klien API, penyimpanan data di browser, dan sesi.
    Prinsip: data lengkap diunduh sekali, lalu semua klik menu, cari, filter, dan buka detail bekerja dari memori. */
-var VERSI = '1.17.0', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
+var VERSI = '1.18.0', GAS = (window.APP_CONFIG && window.APP_CONFIG.GAS_URL || '').trim(), DEMO = !GAS;
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function E(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -132,13 +132,17 @@ var Data = {
 function siswaSemua() { return Data.c.siswa ? Data.c.siswa.d.obj.filter(function (s) { return !s.Jenis_Keluar; }) : []; }
 function alumniSemua() { return Data.c.siswa ? Data.c.siswa.d.obj.filter(function (s) { return s.Jenis_Keluar; }) : []; }
 function guru() { return !!Sesi.boot && Sesi.boot.me.peran === 'guru'; }
+/* Akun yayasan hanya melihat. Penolakan yang sebenarnya ada di server; ini hanya merapikan tampilan */
+function yayasan() { return !!Sesi.boot && Sesi.boot.me.peran === 'yayasan'; }
+var AKSI_YAYASAN = ['lihat', 'tutup', 'tema', 'keluar', 'sisi', 'hal', 'cobaLagi', 'unduhDaftar', 'unduhAlumni', 'unduhLap', 'lapJenis', 'lapReset', 'pilihAngkatan', 'alumniReset', 'dashKelas', 'dashUnit', 'jpSaring', 'jpUnduh', 'jpTab', 'unduhDok', 'profilUlang', 'ssoLanjut', 'ssoGanti', 'ssoBatal'];
+function bolehAksi(a) { return !yayasan() || AKSI_YAYASAN.indexOf(a) >= 0; }
 function pegawaiSemua() { return Data.c.pegawai ? Data.c.pegawai.d.obj : []; }
 function orang(t, id) { if (guru()) return Data.c.saya && Data.c.saya.d.rec; var x = Data.c[t.toLowerCase()]; return x && x.d.id && x.d.id[id]; }
 
 /* ---------- Sesi: token hanya di sessionStorage, hilang saat tab ditutup ---------- */
 var Sesi = {
   boot: null,
-  peran: function () { Data.NAMA = guru() ? ['saya', 'jadwalku'] : ['dash', 'siswa', 'pegawai', 'kelas', 'riwayat', 'log', 'app', 'admin', 'biodata', 'isian', 'cadangan', 'unit', 'ajar', 'jabatan']; },
+  peran: function () { Data.NAMA = guru() ? ['saya', 'jadwalku'] : yayasan() ? ['dash', 'siswa', 'pegawai', 'kelas', 'riwayat', 'biodata', 'unit', 'ajar', 'jabatan'] : ['dash', 'siswa', 'pegawai', 'kelas', 'riwayat', 'log', 'app', 'admin', 'yayasan', 'biodata', 'isian', 'cadangan', 'unit', 'ajar', 'jabatan']; },
   gantiToken: function (t) { API.token = t; Simpan.taruh('token', t); },
   terapkan: function (b) { this.boot = b; this.peran(); Simpan.taruh('boot', b); Kepala.segar(); },
   /* Setelah F5 tampilan memakai data tersimpan; identitas sekolah yang mungkin baru diubah admin lain menyusul di latar */

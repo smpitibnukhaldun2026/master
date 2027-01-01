@@ -2,10 +2,10 @@
 function ingatClient(v) { try { localStorage.setItem('mds_cid', v || ''); } catch (e) { } }
 function layarMasuk(pesan) {
   var cid = ''; try { cid = localStorage.getItem('mds_cid') || ''; } catch (e) { }
-  document.title = 'Masuk · Master Data Sekolah'; document.body.classList.remove('sisi-buka');
+  document.title = 'Masuk · Master Data Sekolah'; document.body.classList.remove('sisi-buka', 'yayasan');
   $('#akar').innerHTML = '<main class="masuk"><div class="mk"><span class="lgw tgh">' + Kepala.logo2(Kepala.data()) + '</span><h1>' + E(Kepala.tersimpan().nama || 'Master Data Sekolah') + '</h1><p id="ketM">Portal Administrasi Data Induk Siswa & Pegawai</p>' + (pesan ? '<div class="awas">' + ik('info') + '<span>' + E(pesan) + '</span></div>' : '') +
-    (DEMO ? '<button class="tb biru" data-a="masukDemo">Coba sebagai admin</button><button class="tb" data-a="masukDemo" data-p="guru">Coba sebagai guru</button><small>Mode demo. Isi alamat backend di js/config.js untuk memakai data sekolah.</small>' :
-      '<div id="gbtn"></div><small id="gket">Admin dan guru masuk dengan akun Google yang emailnya sudah terdaftar di sekolah.</small><details' + (location.hash === '#darurat' ? ' open' : '') + '><summary>Masuk dengan akses darurat</summary><form data-s="masukDarurat"><div class="fd"><label for="dn">Nama pengguna</label><input id="dn" name="nama" autocomplete="username" autocapitalize="none" required></div><div class="fd"><label for="ds">Kata sandi</label><input id="ds" name="sandi" type="password" autocomplete="current-password" required></div><button class="tb utama" type="submit">Masuk</button></form></details>') + '</div><footer>Sumber Tunggal Data Sekolah • v' + VERSI + '</footer></main>';
+    (DEMO ? '<button class="tb biru" data-a="masukDemo">Coba sebagai admin</button><button class="tb" data-a="masukDemo" data-p="guru">Coba sebagai guru</button><button class="tb" data-a="masukDemo" data-p="demo-yayasan">Coba sebagai yayasan</button><small>Mode demo. Isi alamat backend di js/config.js untuk memakai data sekolah.</small>' :
+      '<div id="gbtn"></div><small id="gket">Admin, guru, dan yayasan masuk dengan akun Google yang emailnya sudah terdaftar di sekolah.</small><details' + (location.hash === '#darurat' ? ' open' : '') + '><summary>Masuk dengan akses darurat</summary><form data-s="masukDarurat"><div class="fd"><label for="dn">Nama pengguna</label><input id="dn" name="nama" autocomplete="username" autocapitalize="none" required></div><div class="fd"><label for="ds">Kata sandi</label><input id="ds" name="sandi" type="password" autocomplete="current-password" required></div><button class="tb utama" type="submit">Masuk</button></form></details>') + '</div><footer>Sumber Tunggal Data Sekolah • v' + VERSI + '</footer></main>';
   Sso.judul(); if (DEMO) return;
   if (cid) tombolGoogle(cid);
   API.panggil('auth.config', {}, { diam: true }).then(function (r) { ingatClient(r.data.client_id); if (r.data.client_id !== cid) tombolGoogle(r.data.client_id); if (!r.data.client_id) belumGoogle(); }, function (e) { if ($('#gket')) $('#gket').textContent = e.message; });
@@ -21,7 +21,7 @@ function tombolGoogle(cid) {
 }
 function masukkan(aksi, p) { return Sesi.masuk(aksi, p).then(function () { Sso.baru = true; mulai(); }, function (e) { gagal(e); }); }
 Aksi.masukDarurat = function (f, b) { sibuk(b, masukkan('auth.darurat', { nama: f.nama.value, sandi: f.sandi.value })); };
-Aksi.masukDemo = function (b) { sibuk(b, siapkanDemo().then(function () { return b.dataset.p ? masukkan('auth.google', { credential: 'demo' }) : masukkan('auth.darurat', window.AkunDemo); })); };
+Aksi.masukDemo = function (b) { sibuk(b, siapkanDemo().then(function () { return b.dataset.p ? masukkan('auth.google', { credential: b.dataset.p }) : masukkan('auth.darurat', window.AkunDemo); })); };
 function mulai() {
   if (Sso.minta()) return Sso.tampil();
   var jk = guru() && Data.c.jadwalku && Data.c.jadwalku.d;

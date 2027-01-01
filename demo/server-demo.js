@@ -43,13 +43,13 @@ function jalankan_(aksi, payload, token) {
   try {
     var semua = daftarAksi_(), a = semua.hasOwnProperty(aksi) ? semua[aksi] : null, me = null;
     if (!a) throw galat_('NOT_FOUND', 'Aksi tidak dikenal.');
-    if (!a.publik) { me = periksaToken_(token); if (!me) throw galat_('AUTH_REQUIRED', 'Sesi berakhir. Silakan masuk kembali.'); if (me.peran !== 'admin' && !a.guru) throw galat_('FORBIDDEN', 'Anda tidak memiliki akses ke bagian ini.'); }
+    if (!a.publik) { me = periksaToken_(token); if (!me) throw galat_('AUTH_REQUIRED', 'Sesi berakhir. Silakan masuk kembali.'); if (!(me.peran === 'admin' || me.peran === 'guru' && a.guru || me.peran === 'yayasan' && a.yys)) throw galat_('FORBIDDEN', 'Anda tidak memiliki akses ke bagian ini.'); }
     var ver = a.ver && versiKlien_(a.ver);                  // diambil sebelum membaca, supaya tidak pernah mengaku lebih baru dari isinya
     _UBAH = null;
     var res = { ok: true, data: a.fn(payload || {}, me) };
     if (ver) res.ver = ver;
     if (_UBAH) res.versi = _UBAH;
-    if (me && me.segarkan) res.tokenBaru = buatSesi_(me.email, me.nama, me.darurat, me.id);
+    if (me && me.segarkan) res.tokenBaru = buatSesi_(me.email, me.nama, me.darurat, me.id, me.peran);
     return res;
   } catch (e) {
     if (!e.code) console.error(aksi + ': ' + (e.stack || e.message));    // payload tidak pernah dicatat
@@ -64,10 +64,10 @@ function hmac_(s) {
   var k = prop_('SESSION_SECRET'); if (!k) throw galat_('SETUP', 'Backend belum disiapkan. Jalankan setupAppEnvironment.');
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, k)).replace(/=+$/, '');
 }
-/* idPegawai diisi hanya untuk guru/pegawai; tanpa itu token adalah token admin */
-function buatSesi_(email, nama, darurat, idPegawai) {
+/* idPegawai diisi hanya untuk guru/pegawai. peran 'yayasan' = hanya melihat. Tanpa keduanya token adalah token admin */
+function buatSesi_(email, nama, darurat, idPegawai, peran) {
   var now = Date.now();
-  var b = Utilities.base64EncodeWebSafe(JSON.stringify({ e: email, n: nama || '', i: now, x: now + SESI_MS, d: darurat ? 1 : 0, r: idPegawai ? 'guru' : 'admin', p: idPegawai || '' }), Utilities.Charset.UTF_8).replace(/=+$/, '');
+  var b = Utilities.base64EncodeWebSafe(JSON.stringify({ e: email, n: nama || '', i: now, x: now + SESI_MS, d: darurat ? 1 : 0, r: idPegawai ? 'guru' : peran === 'yayasan' ? 'yayasan' : 'admin', p: idPegawai || '' }), Utilities.Charset.UTF_8).replace(/=+$/, '');
   return b + '.' + hmac_(b);
 }
 function periksaToken_(t) {
@@ -77,12 +77,14 @@ function periksaToken_(t) {
     var b = a[0]; while (b.length % 4) b += '=';
     var p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(b)).getDataAsString());
     if (p.x < Date.now() || p.i <= +prop_('REV_' + p.e, 0)) return null;     // kedaluwarsa atau dicabut
-    if (p.r === 'guru') {                          // hak guru diperiksa ulang tiap permintaan: nonaktif atau email diganti = keluar
+    var y = null;
+    if (p.r === 'yayasan') { y = DB.get('Akun_Yayasan', p.e); if (!y || y.Status !== 'Aktif') return null; }      // aksesnya dicabut = langsung keluar
+    else if (p.r === 'guru') {                          // hak guru diperiksa ulang tiap permintaan: nonaktif atau email diganti = keluar
       var g = DB.get('Pegawai', p.p);
       if (!g || g.Status_Kerja !== 'Aktif' || g.Email.toLowerCase() !== p.e) return null;
     } else if (p.r !== 'admin') return null;
     else if (!p.d) { var a1 = DB.get('Admin', p.e); if (!a1 || a1.Status !== 'Aktif') return null; }      // admin yang dihapus, juga lewat Google Sheets, langsung keluar
-    return { email: p.e, nama: p.n, darurat: !!p.d, peran: p.r || 'admin', id: p.p || '', segarkan: Date.now() - p.i > SESI_MS / 2 };
+    return { email: p.e, nama: p.n, darurat: !!p.d, peran: p.r || 'admin', pribadi: !y || y.Data_Pribadi === 'Ya', id: p.p || '', segarkan: Date.now() - p.i > SESI_MS / 2 };
   } catch (e) { return null; }
 }
 function aksiAuthConfig_() { return { client_id: prop_('GOOGLE_CLIENT_ID') }; }
@@ -95,6 +97,8 @@ function aksiAuthGoogle_(p) {
   if (i.aud !== cid || !/^(https:\/\/)?accounts\.google\.com$/.test(i.iss || '') || String(i.email_verified) !== 'true' || +i.exp * 1000 < Date.now()) throw galat_('LOGIN', 'Login Google tidak valid. Coba lagi.');
   var email = String(i.email).toLowerCase(), adm = DB.get('Admin', email);
   if (!adm || adm.Status !== 'Aktif') {
+    var yys = DB.get('Akun_Yayasan', email);
+    if (yys && yys.Status === 'Aktif') { var ny = i.name || yys.Nama || email; return { token: buatSesi_(email, ny, false, '', 'yayasan'), me: { email: email, nama: ny } }; }
     var peg = DB.all('Pegawai').filter(function (r) { return r.Email.toLowerCase() === email && r.Status_Kerja === 'Aktif'; });
     if (!peg.length) throw galat_('LOGIN', 'Akun ' + email + ' belum terdaftar. Minta admin mengisi email Anda di data pegawai.');
     if (peg.length > 1) throw galat_('LOGIN', 'Email ' + email + ' dipakai lebih dari satu pegawai. Minta admin memperbaikinya.');
@@ -132,6 +136,7 @@ function rotasiSecretSesi() { setProp_('SESSION_SECRET', acak_(64)); console.log
 function aksiBoot_(p, me) {
   var i = { sekolah: setelan_('NAMA_SEKOLAH'), npsn: setelan_('NPSN'), alamat: setelan_('ALAMAT_SEKOLAH'), logo: prop_('LOGO_ID'), logo_yayasan: prop_('LOGO_YAYASAN_ID') };
   if (me.peran === 'guru') return { me: { email: me.email, nama: me.nama, peran: 'guru', id: me.id }, sekolah: i.sekolah, npsn: i.npsn, alamat: i.alamat, logo: i.logo, logo_yayasan: i.logo_yayasan };
+  if (me.peran === 'yayasan') return { me: { email: me.email, nama: me.nama, peran: 'yayasan', pribadi: me.pribadi }, sekolah: i.sekolah, npsn: i.npsn, alamat: i.alamat, logo: i.logo, logo_yayasan: i.logo_yayasan, tahun: setelan_('TAHUN_AJARAN'), tingkat_akhir: akhirSemua_().join(', ') };
   return {
     me: { email: me.email, nama: me.nama, darurat: me.darurat, peran: 'admin' },
     sekolah: i.sekolah, npsn: i.npsn, alamat: i.alamat, logo: i.logo, logo_yayasan: i.logo_yayasan, tahun: setelan_('TAHUN_AJARAN'), tingkat_akhir: akhirSemua_().join(', '),
@@ -148,6 +153,7 @@ function aksiAdminTambah_(p, me) {
   return kunci_(function () {
     if (DB.get('Admin', email)) throw galat_('VALIDATION', 'Email itu sudah terdaftar.');
     DB.insert('Admin', [{ Email: email, Nama: String(p.nama || ''), Status: 'Aktif', Ditambahkan_Pada: sekarang_() }]); catatAkses_(me, email, 'Admin', '', 'Ditambahkan');
+    if (DB.get('Akun_Yayasan', email)) { DB.hapusIsi('Akun_Yayasan', email); catatAkses_(me, email, 'Akses yayasan', 'Hanya melihat', 'Menjadi admin'); }
     return aksiAdminList_();
   });
 }
@@ -160,6 +166,29 @@ function aksiAdminHapus_(p, me) {
     DB.hapusIsi('Admin', email); catatAkses_(me, email, 'Admin', 'Aktif', 'Dihapus');
     setProp_('REV_' + email, Date.now());          // sesi yang masih aktif langsung dicabut
     return aksiAdminList_();
+  });
+}
+/* ---------- Akun yayasan: hanya melihat ----------
+   Data_Pribadi 'Ya' = juga boleh melihat NIK, No. KK, isian tambahan, dan mengunduh berkas pegawai */
+function aksiYayasanList_() { return DB.all('Akun_Yayasan').map(function (r) { return { email: r.Email, nama: r.Nama, status: r.Status, pribadi: r.Data_Pribadi === 'Ya' }; }); }
+function aksiYayasanSimpan_(p, me) {
+  var email = String(p.email || '').trim().toLowerCase(), boleh = p.pribadi ? 'Ya' : '';
+  if (!POLA_EMAIL.test(email)) throw galat_('VALIDATION', 'Format email tidak valid.');
+  return kunci_(function () {
+    var r = DB.get('Akun_Yayasan', email), teks = function (v) { return v === 'Ya' ? 'Hanya melihat, termasuk data pribadi' : 'Hanya melihat'; };
+    if (p.baru && r) throw galat_('VALIDATION', 'Email itu sudah terdaftar.'); if (!p.baru && !r) throw galat_('NOT_FOUND', 'Akun yayasan tidak ditemukan.');
+    if (DB.get('Admin', email)) throw galat_('VALIDATION', 'Email itu sudah menjadi admin. Hapus dulu dari daftar admin bila hanya boleh melihat.');
+    if (r) DB.update('Akun_Yayasan', email, { Data_Pribadi: boleh }); else DB.insert('Akun_Yayasan', [{ Email: email, Nama: '', Data_Pribadi: boleh, Status: 'Aktif', Ditambahkan_Pada: sekarang_() }]);
+    catatAkses_(me, email, 'Akses yayasan', p.baru ? '' : teks(boleh ? '' : 'Ya'), teks(boleh));
+    return aksiYayasanList_();
+  });
+}
+function aksiYayasanHapus_(p, me) {
+  var email = String(p.email || '').toLowerCase();
+  return kunci_(function () {
+    if (!DB.get('Akun_Yayasan', email)) throw galat_('NOT_FOUND', 'Akun yayasan tidak ditemukan.');
+    DB.hapusIsi('Akun_Yayasan', email); catatAkses_(me, email, 'Akses yayasan', 'Hanya melihat', 'Dihapus'); setProp_('REV_' + email, Date.now());
+    return aksiYayasanList_();
   });
 }
 /* ---------- Pengaturan ---------- */
@@ -213,7 +242,7 @@ var BIO_BAWAAN = ['NIK', 'No_KK', 'Jenis_Kelamin', 'Tempat_Lahir', 'Tanggal_Lahi
 var JENIS_ISIAN = ['Teks', 'Angka', 'Tanggal', 'Pilihan', 'Berkas'], ISIAN_MAKS = 40;
 var DOK_MAKS = 5 * 1024 * 1024;
 
-function idPegawai_(p, me) { return me.peran === 'admin' ? String(p.id || '') : me.id; }      // id kiriman guru diabaikan
+function idPegawai_(p, me) { return me.peran === 'admin' || me.peran === 'yayasan' ? String(p.id || '') : me.id; }      // id kiriman guru diabaikan
 
 /* Aturan isian yang berlaku sekarang: bawaan yang wajib + isian buatan admin yang aktif */
 function aturanBio_() {
@@ -238,6 +267,11 @@ function biodata_(id) {
   o.dok = {}; Object.keys(DOKUMEN).forEach(function (j) { o.dok[j] = !!b[DOKUMEN[j]]; });
   at.isian.forEach(function (x) { var v = nilaiTambahan_(id, x.id); if (x.jenis === 'Berkas') o.dok[x.id] = !!v; else tambahan[x.id] = v; });
   return { rec: rec, bio: o, tambahan: tambahan, isian: at.isian, wajib: at.wajib, terisi: terisi_(at, r, b), total: at.total, jabatan: pilihanJabatan_(id) };
+}
+/* Akun yayasan tanpa izin data pribadi: NIK, No. KK, isian tambahan, dan berkas tidak pernah dikirim ke browsernya */
+function aksiBiodataData_(p, me) {
+  var d = biodata_(p.id); if (me.pribadi) return d;
+  d.bio.NIK = d.bio.No_KK = ''; d.bio.dok = {}; d.isian = []; d.tambahan = {}; d.terbatas = true; return d;
 }
 function aksiSayaData_(p, me) { if (!me.id) throw galat_('FORBIDDEN', 'Halaman ini untuk guru dan pegawai.'); return biodata_(me.id); }
 /* Untuk daftar pegawai: hanya tingkat kelengkapan, tanpa data pribadi */
@@ -332,6 +366,7 @@ function aksiDokumenSimpan_(p, me) {
 }
 function buangBerkas_(url) { var x = idBerkas_(url); if (x) try { DriveApp.getFileById(x).setTrashed(true); } catch (e) { } }
 function aksiDokumenAmbil_(p, me) {
+  if (!me.pribadi) throw galat_('FORBIDDEN', 'Akun Anda tidak diizinkan membuka berkas pegawai.');
   var id = idPegawai_(p, me), k = jenisDok_(p.jenis), r = DB.get('Pegawai', id), x = idBerkas_(k.baca(id));
   if (!r || !x) throw galat_('NOT_FOUND', 'Berkas ' + k.nama + ' belum diunggah.');
   var b; try { b = DriveApp.getFileById(x).getBlob(); } catch (e) { throw galat_('NOT_FOUND', 'Berkas ' + k.nama + ' tidak ditemukan di Drive. Unggah ulang.'); }
@@ -522,7 +557,7 @@ function aksiFotoAmbil_(p, me) {
 }
 
 /* Guru hanya boleh menyentuh datanya sendiri di tabel Pegawai */
-function milikSendiri_(p, me) { if (me.peran !== 'admin' && (p.tabel !== 'Pegawai' || p.id !== me.id)) throw galat_('FORBIDDEN', 'Anda hanya dapat membuka data Anda sendiri.'); }
+function milikSendiri_(p, me) { if (me.peran !== 'admin' && me.peran !== 'yayasan' && (p.tabel !== 'Pegawai' || p.id !== me.id)) throw galat_('FORBIDDEN', 'Anda hanya dapat membuka data Anda sendiri.'); }
 
 /* ---------- Log ---------- */
 var LOG_MAKS = 2000;
@@ -535,10 +570,11 @@ function aksiLogList_(p) {
 }
 
 /* ---------- Ringkasan dashboard: dihitung sekali per versi data ---------- */
-function aksiDash_() {
+function aksiDash_(p, me) {
   var key = 'dash_' + versi_('data') + sekarang_().slice(0, 7), d = CacheX.get(key);
   if (!d) { d = hitungDash_(); CacheX.put(key, d, 3600); }
   d.sinkron = sinkronTerakhir_();
+  if (me && me.peran === 'yayasan') [d].concat(d.perUnit).forEach(function (g) { g.terakhir = []; });      // jejak audit hanya untuk admin
   return d;
 }
 function hitungDash_() {
@@ -1210,11 +1246,11 @@ function lengkapiKelas_() {
 
 /* Konfigurasi.gs — struktur tabel, kolom yang boleh diubah, dan daftar aksi API.
    Tidak ada rahasia di berkas ini. Semua rahasia ada di Script Properties. */
-var APP_VERSION = '1.16.0';
+var APP_VERSION = '1.18.0';
 var APP_NAMA = 'Master Data Sekolah';
 
 /* Naikkan bila menambah tabel/kolom: database yang sudah ada dilengkapi otomatis, isinya tidak disentuh */
-var SKEMA = '10';
+var SKEMA = '11';
 
 var TABEL = {
   Siswa: {
@@ -1246,6 +1282,8 @@ var TABEL = {
   Log_Perubahan: { pk: '', kolom: ['Waktu', 'Admin', 'Tabel', 'ID_Data', 'Kolom_Diubah', 'Nilai_Lama', 'Nilai_Baru'] },
   Aplikasi_Konsumen: { pk: 'ID_Aplikasi', awalan: 'APP-', kolom: ['ID_Aplikasi', 'Nama_Aplikasi', 'Kolom_Diizinkan', 'Status', 'Dibuat_Pada', 'SSO_URL'] },
   Admin: { pk: 'Email', kolom: ['Email', 'Nama', 'Status', 'Ditambahkan_Pada'] },
+  /* Akun yayasan: hanya melihat. Sengaja terpisah dari tab Admin, supaya tidak pernah terbaca sebagai admin */
+  Akun_Yayasan: { pk: 'Email', kolom: ['Email', 'Nama', 'Data_Pribadi', 'Status', 'Ditambahkan_Pada'] },
   Pengaturan: { pk: 'Kunci', kolom: ['Kunci', 'Nilai', 'Keterangan'] }
 };
 
@@ -1258,35 +1296,35 @@ var PENGATURAN_AWAL = [
   ['TINGKAT_AKHIR', '9', 'Tingkat terakhir tiap jenjang, contoh 6, 9. Tingkat ini diproses lewat Kelulusan, bukan naik kelas massal']
 ];
 
-/* Registry aksi. Bawaan: HANYA admin. guru: juga boleh dipakai pegawai, untuk datanya sendiri. tulis: butuh lock & tidak boleh di-batch. publik: tanpa login. */
+/* Registry aksi. Bawaan: HANYA admin. guru: juga boleh dipakai pegawai, untuk datanya sendiri. yys: juga boleh dipakai akun yayasan, yang hanya melihat. tulis: butuh lock & tidak boleh di-batch. publik: tanpa login. */
 function daftarAksi_() {
   return {
     'auth.config':    { publik: true, fn: aksiAuthConfig_ },
     'auth.google':    { publik: true, tulis: true, fn: aksiAuthGoogle_ },
     'auth.darurat':   { publik: true, tulis: true, fn: aksiAuthDarurat_ },
-    'auth.boot':      { guru: true, fn: aksiBoot_ },
-    'data.versi':     { guru: true, fn: semuaVersi_ },
-    'dash.data':      { ver: 'dash', fn: aksiDash_ },
-    'siswa.list':     { ver: 'siswa', fn: function () { return daftarTabel_('Siswa'); } },
-    'pegawai.list':   { ver: 'pegawai', fn: function () { return daftarTabel_('Pegawai'); } },
-    'kelas.list':     { ver: 'kelas', fn: aksiKelasList_ },
-    'riwayat.list':   { ver: 'riwayat', fn: aksiRiwayatList_ },
+    'auth.boot':      { yys: true, guru: true, fn: aksiBoot_ },
+    'data.versi':     { yys: true, guru: true, fn: semuaVersi_ },
+    'dash.data':      { yys: true, ver: 'dash', fn: aksiDash_ },
+    'siswa.list':     { yys: true, ver: 'siswa', fn: function () { return daftarTabel_('Siswa'); } },
+    'pegawai.list':   { yys: true, ver: 'pegawai', fn: function () { return daftarTabel_('Pegawai'); } },
+    'kelas.list':     { yys: true, ver: 'kelas', fn: aksiKelasList_ },
+    'riwayat.list':   { yys: true, ver: 'riwayat', fn: aksiRiwayatList_ },
     'log.list':       { ver: 'log', fn: aksiLogList_ },
     'app.list':       { ver: 'app', fn: aksiAppList_ },
     'admin.list':     { ver: 'admin', fn: aksiAdminList_ },
-    'foto.ambil':     { guru: true, fn: aksiFotoAmbil_ },
+    'foto.ambil':     { yys: true, guru: true, fn: aksiFotoAmbil_ },
     'data.simpan':    { tulis: true, fn: aksiDataSimpan_ },
     'foto.simpan':    { guru: true, tulis: true, fn: aksiFotoSimpan_ },
     'saya.data':      { guru: true, ver: 'saya', fn: aksiSayaData_ },
-    'biodata.list':   { ver: 'biodata', fn: aksiBiodataList_ },
-    'biodata.data':   { fn: function (p) { return biodata_(p.id); } },
+    'biodata.list':   { yys: true, ver: 'biodata', fn: aksiBiodataList_ },
+    'biodata.data':   { yys: true, fn: aksiBiodataData_ },
     'isian.list':     { ver: 'isian', fn: aksiIsianList_ },
     'isian.simpan':   { tulis: true, fn: aksiIsianSimpan_ },
     'isian.status':   { tulis: true, fn: aksiIsianStatus_ },
     'isian.wajib':    { tulis: true, fn: aksiIsianWajib_ },
     'pegawai.tambah': { tulis: true, fn: aksiPegawaiTambah_ },
     'biodata.simpan': { guru: true, tulis: true, fn: aksiBiodataSimpan_ },
-    'dokumen.ambil':  { guru: true, fn: aksiDokumenAmbil_ },
+    'dokumen.ambil':  { yys: true, guru: true, fn: aksiDokumenAmbil_ },
     'dokumen.simpan': { guru: true, tulis: true, fn: aksiDokumenSimpan_ },
     'dokumen.hapus':  { guru: true, tulis: true, fn: aksiDokumenHapus_ },
     'siswa.keluar':   { tulis: true, fn: aksiSiswaKeluar_ },
@@ -1302,12 +1340,12 @@ function daftarAksi_() {
     'app.status':     { tulis: true, fn: aksiAppStatus_ },
     'app.sso':        { tulis: true, fn: aksiAppSso_ },
     'sso.info':       { publik: true, fn: aksiSsoInfo_ },
-    'sso.izin':       { guru: true, tulis: true, fn: aksiSsoIzin_ },
-    'unit.list':      { ver: 'unit', fn: aksiUnitList_ },
+    'sso.izin':       { yys: true, guru: true, tulis: true, fn: aksiSsoIzin_ },
+    'unit.list':      { yys: true, ver: 'unit', fn: aksiUnitList_ },
     'unit.simpan':    { tulis: true, fn: aksiUnitSimpan_ },
     'unit.pindah':    { tulis: true, fn: aksiUnitPindah_ },
     'unit.pegawai':   { tulis: true, fn: aksiUnitPegawai_ },
-    'jabatan.list':   { ver: 'jabatan', fn: aksiJabatanList_ },
+    'jabatan.list':   { yys: true, ver: 'jabatan', fn: aksiJabatanList_ },
     'jabatan.simpan': { tulis: true, fn: aksiJabatanSimpan_ },
     'jabatan.target': { tulis: true, fn: aksiJabatanTarget_ },
     'jabatan.mandiri':{ tulis: true, fn: aksiJabatanMandiri_ },
@@ -1318,7 +1356,7 @@ function daftarAksi_() {
     'jabatan.pegawai':{ tulis: true, fn: aksiJabatanPegawai_ },
     'jabatan.isi':    { tulis: true, fn: aksiJabatanIsi_ },
     'jabatan.daftar': { tulis: true, fn: aksiJabatanDaftar_ },
-    'ajar.list':      { ver: 'ajar', fn: aksiAjarList_ },
+    'ajar.list':      { yys: true, ver: 'ajar', fn: aksiAjarList_ },
     'jadwalku.list':  { guru: true, ver: 'jadwalku', fn: aksiJadwalku_ },
     'mapel.simpan':   { tulis: true, fn: aksiMapelSimpan_ },
     'mapel.hapus':    { tulis: true, fn: aksiMapelHapus_ },
@@ -1331,8 +1369,11 @@ function daftarAksi_() {
     'app.rotasi':     { tulis: true, fn: aksiAppRotasi_ },
     'admin.tambah':   { tulis: true, fn: aksiAdminTambah_ },
     'admin.hapus':    { tulis: true, fn: aksiAdminHapus_ },
+    'yayasan.list':   { ver: 'yayasan', fn: aksiYayasanList_ },
+    'yayasan.simpan': { tulis: true, fn: aksiYayasanSimpan_ },
+    'yayasan.hapus':  { tulis: true, fn: aksiYayasanHapus_ },
     'setelan.simpan': { tulis: true, fn: aksiSetelanSimpan_ },
-    'logo.ambil':     { guru: true, fn: aksiLogoAmbil_ },
+    'logo.ambil':     { yys: true, guru: true, fn: aksiLogoAmbil_ },
     'logo.simpan':    { tulis: true, fn: aksiLogoSimpan_ },
     'clientid.simpan':{ tulis: true, fn: aksiClientIdSimpan_ },
     'impor.jalankan': { tulis: true, fn: aksiImpor_ },
@@ -1346,7 +1387,7 @@ function daftarAksi_() {
 }
 
 /* Nama data di klien → tab yang memengaruhinya. Klien membandingkan versi ini, lalu hanya mengunduh yang berubah. */
-var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan', 'Pengaturan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan', 'Jabatan', 'Tugas_Jabatan', 'Pengaturan'] };
+var VERSI_KLIEN = { dash: ['data'], jabatan: ['Jabatan', 'Tugas_Jabatan', 'Pengaturan'], ajar: ['Mapel', 'Mengajar', 'Jadwal', 'Pengaturan'], jadwalku: ['Mapel', 'Mengajar', 'Jadwal', 'Kelas', 'Siswa', 'Pengaturan'], siswa: ['Siswa'], pegawai: ['Pegawai'], kelas: ['Kelas', 'Riwayat_Kelas', 'Pengaturan', 'Pegawai', 'Unit'], unit: ['Unit', 'Pegawai', 'Kelas', 'Pengaturan'], riwayat: ['Riwayat_Kelas'], log: ['Log_Perubahan'], app: ['Aplikasi_Konsumen'], admin: ['Admin'], yayasan: ['Akun_Yayasan'], cadangan: ['Cadangan'], isian: ['Isian_Biodata'], biodata: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan'], saya: ['Pegawai', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan', 'Jabatan', 'Tugas_Jabatan', 'Pengaturan'] };
 
 /* Konsumen.gs — aplikasi konsumen: kunci API (hanya hash yang disimpan) dan endpoint sinkronisasi GET.
    Berkas ini tidak memiliki satu pun jalur tulis ke data siswa atau pegawai. */
@@ -1454,6 +1495,11 @@ function aksiSsoInfo_(p) { return { nama: appSso_(p.app).Nama_Aplikasi }; }
 function aksiSsoIzin_(p, me) {
   var a = appSso_(p.app), st = String(p.state || '');
   if (me.darurat) throw galat_('FORBIDDEN', 'Akses darurat tidak bisa dipakai untuk masuk ke aplikasi lain. Gunakan akun Google.');
+  if (me.peran === 'yayasan') {                    // akun yayasan yang juga guru tetap bisa masuk ke aplikasi lain sebagai guru
+    var pg = DB.all('Pegawai').filter(function (r) { return r.Status_Kerja === 'Aktif' && r.Email.toLowerCase() === me.email; });
+    if (pg.length !== 1) throw galat_('FORBIDDEN', 'Akun yayasan hanya untuk melihat Master Data, tidak bisa dipakai masuk ke aplikasi lain.');
+    me = { email: me.email, nama: me.nama, peran: 'guru', id: pg[0].ID_Pegawai };
+  }
   if (!/^[\w.~-]{8,200}$/.test(st)) throw galat_('VALIDATION', 'Permintaan login tidak lengkap. Ulangi dari aplikasi ' + a.Nama_Aplikasi + '.');
   var kode = acak_(48);
   CacheService.getScriptCache().put('sso_' + sha_(kode), JSON.stringify({ a: a.ID_Aplikasi, e: me.email, n: me.nama, r: me.peran, p: me.id }), 120);
@@ -1863,7 +1909,7 @@ function pasangPemicu_() {
 function hangatkan_() {
   var c = CacheService.getScriptCache(); if (c.get('hangat') || !prop_('SPREADSHEET_ID')) return 'lewati';
   c.put('hangat', '1', 60); pastikanSkema_();
-  ['Siswa', 'Pegawai', 'Kelas', 'Log_Perubahan', 'Riwayat_Kelas', 'Pengaturan', 'Admin', 'Aplikasi_Konsumen', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan', 'Unit', 'Mapel', 'Mengajar', 'Jadwal'].forEach(muat_);
+  ['Siswa', 'Pegawai', 'Kelas', 'Log_Perubahan', 'Riwayat_Kelas', 'Pengaturan', 'Admin', 'Akun_Yayasan', 'Aplikasi_Konsumen', 'Biodata_Pegawai', 'Isian_Biodata', 'Biodata_Tambahan', 'Unit', 'Mapel', 'Mengajar', 'Jadwal'].forEach(muat_);
   aksiDash_();
   return 'ok';
 }
@@ -1991,6 +2037,8 @@ function aksiKeamanan_() {
   var hari = prop_('CADANGAN_HARI'), baru = hari && hari >= sekarang_(Date.now() - 2 * 864e5).slice(0, 10), adm = DB.all('Admin').filter(function (a) { return a.Status === 'Aktif'; });
   h.push(baru && !prop_('CADANGAN_GALAT') ? ['ok', 'Cadangan otomatis berjalan', 'Pemeriksaan terakhir ' + hari + '.'] : ['awas', 'Cadangan otomatis belum berjalan', 'Tunggu satu hari. Bila tetap begini, jalankan setupAppEnvironment sekali di editor Apps Script.']);
   h.push([adm.length > 3 ? 'info' : 'ok', adm.length + ' admin aktif', adm.map(function (a) { return a.Email; }).slice(0, 10).join(', ') + (adm.length > 3 ? '. Admin melihat semua data, jadi sisakan yang perlu saja.' : '')]);
+  var yy = DB.all('Akun_Yayasan').filter(function (a) { return a.Status === 'Aktif'; }), yp = yy.filter(function (a) { return a.Data_Pribadi === 'Ya'; });
+  if (yy.length) h.push([yp.length ? 'info' : 'ok', yy.length + ' akun yayasan (hanya melihat)', yy.map(function (a) { return a.Email; }).slice(0, 10).join(', ') + (yp.length ? '. Bisa membuka NIK dan berkas: ' + yp.map(function (a) { return a.Email; }).slice(0, 10).join(', ') + '.' : '')]);
   DB.all('Aplikasi_Konsumen').forEach(function (a) {
     if (a.Status !== 'Aktif') return; var pr = a.Kolom_Diizinkan.split(/\s*,\s*/).filter(function (k) { return /\.(Alamat|No_HP|No_HP_Wali|Tanggal_Lahir|Tempat_Lahir)$/.test(k); });
     if (/^http:/.test(a.SSO_URL)) h.push(['awas', a.Nama_Aplikasi + ': alamat SSO masih uji coba', 'Ganti ke alamat https:// di Aplikasi Konsumen → SSO.']);
@@ -2026,6 +2074,7 @@ var lama = null; try { lama = JSON.parse(sessionStorage.getItem('mdsdemo')); } c
 if (lama) { S.props = lama[0]; S.buku = lama[1]; window.AkunDemo = lama[2]; }
 else { reset(); setupAppEnvironment(); reset(); isiDataContoh(); reset(); tambahContohSD(); reset(); cadanganOtomatis_(); window.AkunDemo = { nama: 'darurat', sandi: /Kata sandi    : (\w+)/.exec(catatan)[1] }; }
 S.props.GOOGLE_CLIENT_ID = 'demo.apps.googleusercontent.com';
-S.fetch = function () { var t = S.buku[S.props.SPREADSHEET_ID].tab.Pegawai.isi; return { getResponseCode: function () { return 200; }, getContentText: function () { return JSON.stringify({ aud: 'demo.apps.googleusercontent.com', iss: 'accounts.google.com', email: t[3][t[0].indexOf('Email')], email_verified: 'true', exp: Date.now() / 1000 + 999 }); } }; };
+reset(); pastikanSkema_(); reset(); if (!DB.get('Akun_Yayasan', 'yayasan@contoh.sch.id')) kunci_(function () { DB.insert('Akun_Yayasan', [{ Email: 'yayasan@contoh.sch.id', Nama: 'Pengurus Yayasan', Data_Pribadi: '', Status: 'Aktif', Ditambahkan_Pada: sekarang_() }]); });
+S.fetch = function (u) { var t = S.buku[S.props.SPREADSHEET_ID].tab.Pegawai.isi; return { getResponseCode: function () { return 200; }, getContentText: function () { return JSON.stringify({ aud: 'demo.apps.googleusercontent.com', iss: 'accounts.google.com', email: /demo-yayasan/.test(u) ? 'yayasan@contoh.sch.id' : t[3][t[0].indexOf('Email')], email_verified: 'true', exp: Date.now() / 1000 + 999 }); } }; };
 window.ServerDemo = function (isi) { reset(); return doPost({ parameter: {}, postData: { contents: isi } }).getContent(); };
 })();

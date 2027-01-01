@@ -11,7 +11,7 @@ var Bio = {
   nama: function (id, j) { var x = this.berkas(this.ada(id)).filter(function (b) { return b[0] === j; })[0]; return x ? x[1] : j; },
   ada: function (id) { return guru() ? Data.c.saya && Data.c.saya.d : this.c[id]; },
   rec: function (id, r) { var b = this.ada(id); if (b) Object.assign(b.rec, r); },
-  taruh: function (id, d) { var o = { rec: d.rec, bio: d.bio, terisi: d.terisi, total: d.total, isian: d.isian || [], tambahan: d.tambahan || {}, wajib: d.wajib || [], jabatan: d.jabatan }; if (guru()) Data.c.saya.d = o; else this.c[id] = o; },
+  taruh: function (id, d) { var o = { rec: d.rec, bio: d.bio, terisi: d.terisi, total: d.total, isian: d.isian || [], tambahan: d.tambahan || {}, wajib: d.wajib || [], jabatan: d.jabatan, terbatas: d.terbatas }; if (guru()) Data.c.saya.d = o; else this.c[id] = o; },
   muat: function (id) { return API.panggil('biodata.data', { id: id }, { diam: true }).then(function (x) { var l = Bio.c[id], sama = l && JSON.stringify(l) === JSON.stringify(x.data); Bio.taruh(id, x.data); return !sama; }); },
   terapkan: function (id, x) {
     var d = x.data; this.taruh(id, d); if (Data.c.biodata) Data.c.biodata.d.isi[id] = d.terisi; if (Data.c.pegawai) Data.ubahOrang('pegawai', d.rec);
