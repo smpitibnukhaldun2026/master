@@ -1019,6 +1019,7 @@ function gantiUnit_(dari, ke, me) {
   DB.all('Pegawai').forEach(function (r) { if (r.Unit_Kerja === dari) { log.push({ Waktu: w, Admin: me.email, Tabel: 'Pegawai', ID_Data: r.ID_Pegawai, Kolom_Diubah: 'Unit_Kerja', Nilai_Lama: dari, Nilai_Baru: ke }); DB.update('Pegawai', r.ID_Pegawai, { Unit_Kerja: ke, Updated_At: w }); } });
   DB.all('Kelas').forEach(function (k) { if (k.Unit_Kerja === dari) DB.update('Kelas', k.ID_Kelas, { Unit_Kerja: ke }); });
   DB.all('Tugas_Jabatan').forEach(function (t) { if (t.Unit_Kerja === dari) DB.update('Tugas_Jabatan', t.ID_Tugas, { Unit_Kerja: ke }); });
+  DB.all('Mapel').forEach(function (m) { var l = unitMapel_(m); if (l.indexOf(dari) >= 0) DB.update('Mapel', m.ID_Mapel, { Unit: l.map(function (u) { return u === dari ? ke : u; }).filter(function (u, i, a) { return u && a.indexOf(u) === i; }).join(' | ') }); });
   if (log.length) DB.insert('Log_Perubahan', log);
 }
 function aksiUnitSimpan_(p, me) {
@@ -1209,11 +1210,11 @@ function lengkapiKelas_() {
 
 /* Konfigurasi.gs — struktur tabel, kolom yang boleh diubah, dan daftar aksi API.
    Tidak ada rahasia di berkas ini. Semua rahasia ada di Script Properties. */
-var APP_VERSION = '1.15.0';
+var APP_VERSION = '1.16.0';
 var APP_NAMA = 'Master Data Sekolah';
 
 /* Naikkan bila menambah tabel/kolom: database yang sudah ada dilengkapi otomatis, isinya tidak disentuh */
-var SKEMA = '9';
+var SKEMA = '10';
 
 var TABEL = {
   Siswa: {
@@ -1233,7 +1234,7 @@ var TABEL = {
   Biodata_Tambahan: { pk: 'ID_Nilai', kolom: ['ID_Nilai', 'ID_Pegawai', 'ID_Isian', 'Nilai', 'Updated_At'] },
   Kelas: { pk: 'ID_Kelas', awalan: 'K-', kolom: ['ID_Kelas', 'Nama_Kelas', 'Tingkat', 'Tahun_Ajaran', 'Status', 'Unit_Kerja', 'ID_Wali'] },
   /* Mata pelajaran, siapa mengajar apa di kelas mana, dan jadwalnya. Tugas dan jadwal berlaku per tahun ajaran */
-  Mapel: { pk: 'ID_Mapel', awalan: 'M-', kolom: ['ID_Mapel', 'Nama_Mapel', 'Kode', 'JP', 'JP_Tingkat'] },
+  Mapel: { pk: 'ID_Mapel', awalan: 'M-', kolom: ['ID_Mapel', 'Nama_Mapel', 'Kode', 'JP', 'JP_Tingkat', 'Unit'] },
   Mengajar: { pk: 'ID_Mengajar', awalan: 'T-', kolom: ['ID_Mengajar', 'ID_Pegawai', 'ID_Mapel', 'Kelas', 'Tahun_Ajaran'] },
   Jadwal: { pk: 'ID_Jadwal', awalan: 'J-', kolom: ['ID_Jadwal', 'Hari', 'Mulai', 'Selesai', 'Kelas', 'ID_Mapel', 'ID_Pegawai', 'Ruang', 'Tahun_Ajaran'] },
   /* Daftar unit resmi. Jenjang (SD/SMP/SMA) menentukan unit kelas yang dibiarkan Otomatis */
@@ -1311,6 +1312,7 @@ function daftarAksi_() {
     'jabatan.target': { tulis: true, fn: aksiJabatanTarget_ },
     'jabatan.mandiri':{ tulis: true, fn: aksiJabatanMandiri_ },
     'jabatan.saya':   { guru: true, tulis: true, fn: aksiJabatanSaya_ },
+    'mapel.unit':     { tulis: true, fn: aksiMapelUnit_ },
     'mapel.jp':       { tulis: true, fn: aksiMapelJp_ },
     'jabatan.hapus':  { tulis: true, fn: aksiJabatanHapus_ },
     'jabatan.pegawai':{ tulis: true, fn: aksiJabatanPegawai_ },
@@ -1501,7 +1503,7 @@ function aksiAjarList_() {
   var tl = Object.keys(lalu).filter(function (x) { return x < th; }).sort().pop();
   return {
     tahun: th, lalu: tl ? { tahun: tl, n: lalu[tl] } : null,
-    mapel: DB.all('Mapel').map(function (m) { return { id: m.ID_Mapel, nama: m.Nama_Mapel, kode: m.Kode, jp: m.JP || '', tk: uraiJpTingkat_(m.JP_Tingkat) }; }),
+    mapel: DB.all('Mapel').map(function (m) { return { id: m.ID_Mapel, nama: m.Nama_Mapel, kode: m.Kode, jp: m.JP || '', tk: uraiJpTingkat_(m.JP_Tingkat), unit: unitMapel_(m) }; }),
     tugas: tugas.map(function (r) { return [r.ID_Mengajar, r.ID_Pegawai, r.ID_Mapel, r.Kelas]; }),
     jadwal: tahunIni_('Jadwal', th).map(function (r) { return [r.ID_Jadwal, r.Hari, r.Mulai, r.Selesai, r.Kelas, r.ID_Mapel, r.ID_Pegawai, r.Ruang]; })
   };
@@ -1513,6 +1515,20 @@ function aksiMapelSimpan_(p) {
     if (ada && ada !== m) throw galat_('VALIDATION', ada.Nama_Mapel + ' sudah ada.');
     if (m) DB.update('Mapel', p.id, { Nama_Mapel: nama, Kode: kode }); else sisip_('Mapel', [{ ID_Mapel: DB.idBaru('Mapel'), Nama_Mapel: nama, Kode: kode }]);
     return aksiAjarList_();
+  });
+}
+/* Unit yang memakai mapel, boleh lebih dari satu: "SMPIT | SDIT". Kosong = belum ditandai */
+function unitMapel_(m) { return m.Unit ? String(m.Unit).split(' | ') : []; }
+/* masuk dan keluar: ID mapel yang ditandai atau dilepas dari satu unit */
+function aksiMapelUnit_(p, me) {
+  var u = rapi_(p.unit, 100), m = (Array.isArray(p.masuk) ? p.masuk : []).map(String), k = (Array.isArray(p.keluar) ? p.keluar : []).map(String); if (!u) throw galat_('VALIDATION', 'Unit belum dipilih.');
+  return kunci_(function () {
+    var n = [0, 0]; DB.all('Mapel').forEach(function (x) {
+      var l = unitMapel_(x), ada = l.indexOf(u) >= 0;
+      if (!ada && m.indexOf(x.ID_Mapel) >= 0) { n[0]++; DB.update('Mapel', x.ID_Mapel, { Unit: l.concat(u).sort().join(' | ') }); }
+      else if (ada && k.indexOf(x.ID_Mapel) >= 0) { n[1]++; DB.update('Mapel', x.ID_Mapel, { Unit: l.filter(function (y) { return y !== u; }).join(' | ') }); }
+    });
+    if (n[0] || n[1]) catatLog_(me.email, 'Semua', '-', [['Mapel ' + u, '', n[0] + ' ditambahkan, ' + n[1] + ' dilepas']]); return aksiAjarList_();
   });
 }
 /* JP per minggu untuk satu kelas. JP_Tingkat menyimpan pengecualian, contoh "1=4, 9=6" */
